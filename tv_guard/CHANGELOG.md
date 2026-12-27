@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.2
+
+- Sửa lỗi không đặt được PIN trong panel HA: giao diện dùng đường dẫn API
+  tuyệt đối (`/api/...`) nên dưới ingress request đập vào HA Core thay vì
+  add-on, panel hiện nhầm màn hình nhập PIN. Nay dùng đường dẫn tương đối,
+  chạy đúng cả panel ingress lẫn trang LAN/TV.
+- Chưa đặt PIN thì trang TV/LAN không hiện bàn phím PIN nữa, chỉ hiện
+  hướng dẫn mở panel HA để đặt PIN lần đầu.
+
 ## 0.1.1
 
 - Sửa lỗi đổi host port: add-on tự nhận diện host port thật qua Supervisor

@@ -98,7 +98,7 @@
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
-const isLockPage = location.pathname === "/lock";
+const isLockPage = location.pathname.endsWith("/lock");
 let pin = "";
 let lastStatus = null;
 
@@ -115,17 +115,20 @@ async function api(path, body) {
 }
 
 async function refresh() {
-  const {data} = await api("/api/status");
+  const {data} = await api("api/status");
   lastStatus = data;
   document.body.classList.toggle("locked", !!data.locked);
   const lockText = data.lock_reason === "sleep"
     ? "Đến giờ đi ngủ rồi con!" : "Đã hết giờ xem TV hôm nay rồi!";
   $("lock-message").textContent = lockText;
   show("lock-view", data.locked && !data.authed);
-  show("pin-view", !data.authed && (!data.locked || pinPadOpen));
+  show("pin-view", !data.authed && data.pin_set && (!data.locked || pinPadOpen));
+  $("btn-show-pin").classList.toggle("hidden", !data.pin_set);
   show("main-view", !!data.authed);
   if (!data.pin_set && !data.ingress) {
     message("Chưa đặt PIN. Mở panel TV Guard trong Home Assistant để đặt PIN lần đầu.");
+  } else if ($("msg").textContent.startsWith("Chưa đặt PIN")) {
+    message("");
   }
   if (data.authed) {
     $("status-line").textContent =
@@ -166,14 +169,14 @@ function pressDigit(d) {
 $("pin-clear").onclick = () => { pin = ""; $("pin-display").textContent = "····"; };
 $("pin-submit").onclick = submitPin;
 async function submitPin() {
-  const {status, data} = await api("/api/pin", {pin});
+  const {status, data} = await api("api/pin", {pin});
   pin = ""; $("pin-display").textContent = "····";
   message(status === 200 ? "" : (data.message || "Không mở được."));
   await refresh(); focusFirst();
 }
 
 async function action(name, extra) {
-  const {status, data} = await api("/api/action", Object.assign({action: name}, extra || {}));
+  const {status, data} = await api("api/action", Object.assign({action: name}, extra || {}));
   message(status === 200 ? "Đã lưu." : (data.error || "Lỗi."));
   await refresh();
 }

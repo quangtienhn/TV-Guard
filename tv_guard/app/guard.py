@@ -11,7 +11,7 @@ import secrets
 import time
 from datetime import date, datetime, timedelta
 
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 
 DEFAULT_SETTINGS = {
     "enabled": True,

@@ -10,7 +10,7 @@ Chỉnh được **cả từ TV lẫn từ Home Assistant**, có **mã PIN** ch�
 > parents adjust settings from the TV (PIN-protected, verified server-side)
 > or from Home Assistant. No cloud, Python stdlib only.
 
-## Tính năng (v0.1.1)
+## Tính năng (v0.1.2)
 
 - Đếm phút xem theo app đang mở trên TV (qua entity `webostv` trong HA),
   loại trừ được app/cổng HDMI (vd trình duyệt, HDMI cắm TVBox).
@@ -75,7 +75,7 @@ sửa luôn cổng trong URL `rest_command` cho khớp.
 
 ## ⚠️ Trạng thái kiểm chứng
 
-v0.1.1 mới qua **unit test + smoke test local**, **chưa test trên HAOS/TV thật**.
+v0.1.2 mới qua **unit test + smoke test local**, **chưa test trên HAOS/TV thật**.
 Checklist vòng test đầu tiên:
 
 - [ ] Add-on cài/start được trên HAOS, panel hiện trong sidebar, đặt được PIN.

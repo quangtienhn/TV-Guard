@@ -165,6 +165,37 @@ class TestPinAndSessions(unittest.TestCase):
         self.assertFalse(sessions.valid(None, now_epoch=1000))
 
 
+
+class TestUiRelativeApiPaths(unittest.TestCase):
+    """Regression: absolute "/api/..." fetch paths break under the HA
+    ingress prefix (/api/hassio_ingress/<token>/), hitting HA Core instead
+    of the add-on and making the panel show the PIN pad with no way to
+    set the first PIN. API paths in ui.html must stay relative."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.ui = (Path(__file__).resolve().parents[1] / "app" / "ui.html").read_text(
+            encoding="utf-8")
+
+    def test_no_absolute_fetch_or_api_paths(self):
+        self.assertNotIn('fetch("/', self.ui)
+        self.assertNotIn("fetch('/", self.ui)
+        self.assertNotIn('api("/', self.ui)
+        self.assertNotIn("api('/", self.ui)
+
+    def test_relative_api_paths_present(self):
+        for path in ('api("api/status")', 'api("api/pin"', 'api("api/action"'):
+            self.assertIn(path, self.ui)
+
+    def test_lock_page_detection_tolerates_prefix(self):
+        self.assertIn('location.pathname.endsWith("/lock")', self.ui)
+        self.assertNotIn('location.pathname === "/lock"', self.ui)
+
+    def test_pin_pad_hidden_until_pin_set(self):
+        self.assertIn(
+            'show("pin-view", !data.authed && data.pin_set', self.ui)
+
+
 if __name__ == "__main__":
     unittest.main()
 
