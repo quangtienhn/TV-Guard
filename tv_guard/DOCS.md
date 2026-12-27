@@ -16,7 +16,7 @@ khóa nếu trẻ chuyển sang app khác. Trạng thái lưu trong `/data/state
 | `tv_entity` | Entity `media_player` của TV LG (tích hợp LG webOS TV). |
 | `ha_lan_host` | IP LAN của máy HA, TV dùng để mở trang khóa. Bắt buộc điền. |
 | `api_secret` | Bí mật cho scripts HA gọi `/api/action` (header `X-Api-Secret`). Để trống = tắt đường này. |
-| `launch_mode` | `full` (mặc định từ 0.1.9, đang kiểm chứng: mở trang khóa rồi launch trình duyệt `fullMode` toàn màn hình để nhận phím remote; bản cũ phải đổi tay sang `full`). `launcher_open`/`launcher_launch` dự phòng. |
+| `launch_mode` | `full` (mặc định từ 0.1.9: mở trang khóa rồi launch trình duyệt `fullMode` toàn màn hình; bản cũ phải đổi tay sang `full`). `launcher_open`/`launcher_launch` dự phòng. |
 | `tv_port` | `0` = tự nhận diện host port qua Supervisor. Điền số cổng (vd `8766`) để ép dùng cổng đó cho URL trang khóa. |
 
 ## PIN
@@ -46,11 +46,17 @@ giờ ngủ / khóa thủ công). Xem `app_id` thật của từng app ở
 Trang khóa mở trên trình duyệt sẵn của TV, không cần cài app lên TV.
 URL trang khóa có cache-bust mỗi lần launch để TV không hiện trang cũ
 bị cache. Từ 0.1.9 `launch_mode: full` launch trình duyệt ở chế độ
-`fullMode` toàn màn hình (giả thuyết: chế độ thường giữ focus phím ở
-thanh địa chỉ nên không phím remote nào tới trang trước thao tác
-chuột; đang chờ kiểm chứng trên TV thật — trang toàn màn hình không
-thanh địa chỉ + bấm số/OK/mũi tên không chạm chuột là đạt). Điều hướng
-mũi tên trên trang TV theo hình học, vòng qua mọi hàng nút. Icon
+`fullMode` toàn màn hình. Kiểm chứng trên TV thật qua 0.1.5–0.1.9:
+trình duyệt webOS không đưa phím remote nào (số, mũi tên, OK) cho
+trang trước cú click chuột đầu tiên, kể cả fullMode — nên từ 0.2.0
+bàn phím số hiện sẵn trên màn hình khóa và **bấm OK chuột bay một lần
+ở bất cứ đâu** trên màn hình là nhập PIN bằng phím số remote được.
+Một click là tối thiểu của trình duyệt này; bỏ hẳn click cần app cài
+trên TV hoặc add-on tự gửi click qua SSAP pointer socket (ghi nhận,
+chưa làm). Điều hướng mũi tên trên trang TV theo hình học, tới cuối
+thì dừng, không cuộn tròn; mọi nút nền đặc phân biệt cụm bằng màu,
+nút chưa dùng được (`aria-disabled`) vẫn chọn được bằng mũi tên và
+báo lý do khi bấm. Icon
 add-on: upload tay `icon.png` (256×256) + `logo.png` (512×256) vào
 thư mục `tv_guard/` trên GitHub web rồi Check for updates trong HA. Giao diện sáng/tối theo hệ thống. Thưởng/chế độ bố mẹ/mở khóa khi đang khóa sẽ tắt mute và quay
 lại app đang xem trước đó.

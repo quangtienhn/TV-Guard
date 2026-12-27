@@ -436,12 +436,28 @@ class TestRemotePinEntry(unittest.TestCase):
         self.assertIn("code === 8", self.ui)    # Backspace
         self.assertIn("backspacePin()", self.ui)
 
-    def test_on_screen_pad_hidden_on_lock_screen(self):
-        self.assertIn("body.locked #pin-pad, body.locked #pin-clear", self.ui)
-        self.assertIn("Bấm phím bất kỳ trên remote để nhập PIN", self.ui)
-        # Fallback reveal button exists but pad stays hidden by default.
-        self.assertIn('id="btn-show-pad"', self.ui)
-        self.assertIn("body.locked.show-pad #pin-pad { display:grid; }", self.ui)
+    def test_on_screen_pad_visible_on_lock_screen(self):
+        # v0.2.0: pad is shown immediately, no "show keyboard" step.
+        # Real-TV evidence v0.1.5-v0.1.9: webOS browser sends no remote
+        # key to the page before the first pointer click, so the flow
+        # is one aim-free click anywhere, then remote digits.
+        self.assertIn("#pin-pad { display:grid;", self.ui)
+        self.assertNotIn("btn-show-pad", self.ui)
+        self.assertNotIn("show-pad", self.ui)
+        self.assertIn(
+            "Bấm OK chuột bay một lần rồi nhập PIN bằng phím số", self.ui)
+        # Whole lock screen is the click target: capture-phase pointer
+        # handlers + preventDefault so focus sticks in the PIN field.
+        self.assertIn(
+            'document.addEventListener("pointerdown", '
+            "activatePinFromPointer, true)", self.ui)
+        self.assertIn(
+            'document.addEventListener("mousedown", '
+            "activatePinFromPointer, true)", self.ui)
+        self.assertIn(
+            'document.addEventListener("click", '
+            "activatePinFromPointer, true)", self.ui)
+        self.assertIn("ev.preventDefault();\n  focusPinInput();", self.ui)
 
     def test_launch_mode_default_is_full(self):
         self.assertIn("launch_mode: full", self.config)
@@ -483,8 +499,9 @@ class TestRemotePinEntry(unittest.TestCase):
 
     def test_spatial_pick_geometry(self):
         # Run the pure JS function under node: a bonus row, then a row
-        # below it. Down/right from the last bonus button (+45) must
-        # reach the row below / wrap, never stick.
+        # below it. Down from the last bonus button (+45) reaches the
+        # row below; at every edge focus STOPS (v0.2.0, no wrap-around:
+        # pressing further returns -1 and moveFocus stays put).
         import json as _json, re, shutil, subprocess
         node = shutil.which("node")
         if not node:
@@ -498,17 +515,25 @@ class TestRemotePinEntry(unittest.TestCase):
 const r = {_json.dumps(rects)};
 const out = [spatialPick(r, 5, "down"), spatialPick(r, 5, "right"),
              spatialPick(r, 0, "left"), spatialPick(r, 8, "down"),
-             spatialPick(r, 6, "up"), spatialPick(r, 2, "right")];
+             spatialPick(r, 6, "up"), spatialPick(r, 2, "right"),
+             spatialPick(r, 6, "left"), spatialPick(r, 8, "right"),
+             spatialPick(r, 0, "up"), spatialPick(r, 7, "down")];
 console.log(JSON.stringify(out));"""
         got = _json.loads(subprocess.run(
             [node, "-e", script], capture_output=True, text=True,
             check=True).stdout)
         self.assertIn(got[0], (6, 7, 8))   # +45 down -> row below
-        self.assertNotEqual(got[1], 5)     # +45 right wraps, not stuck
-        self.assertNotEqual(got[2], 0)     # first left wraps
-        self.assertIn(got[3], (0, 1, 2, 3, 4, 5))  # bottom down wraps up
+        self.assertEqual(got[1], -1)       # +45 right: edge, stop
+        self.assertEqual(got[2], -1)       # first left: edge, stop
+        self.assertEqual(got[3], -1)       # bottom row down: stop
         self.assertIn(got[4], (0, 1, 2))   # row below up -> bonus row
         self.assertEqual(got[5], 3)        # right along the row
+        self.assertEqual(got[6], -1)       # row-below first left: stop
+        self.assertEqual(got[7], -1)       # row-below last right: stop
+        self.assertEqual(got[8], -1)       # top row up: stop
+        self.assertEqual(got[9], -1)       # bottom row down again: stop
+        # moveFocus honours -1 by staying put, never wrapping.
+        self.assertIn("if (next < 0) return;", self.ui)
 
     def test_bonus_return_wiring_in_server(self):
         self.assertIn("def return_to_last_app", self.server)
@@ -904,19 +929,42 @@ class TestResetDayAndAnyKeyPin(unittest.TestCase):
             self.assertTrue(st["locked"])
             self.assertEqual(st["lock_reason"], reason)
 
-    def test_any_key_reveals_pin_pad(self):
+    def test_any_key_activates_pin_entry(self):
         ui = (Path(__file__).resolve().parents[1] / "app" / "ui.html") \
             .read_text(encoding="utf-8")
-        self.assertIn("Bấm phím bất kỳ trên remote để nhập PIN", ui)
-        self.assertIn("function revealPinPad()", ui)
-        # Any keydown on the lock screen with the pad hidden reveals it;
-        # a digit counts as the first PIN digit, other keys are
-        # swallowed so OK cannot submit an empty PIN / burn an attempt.
-        self.assertIn("padHidden", ui)
-        self.assertIn("revealPinPad();", ui)
+        # Pad visible immediately; hint states the one-click flow.
+        self.assertIn(
+            "Bấm OK chuột bay một lần rồi nhập PIN bằng phím số", ui)
+        self.assertNotIn("btn-show-pad", ui)
+        # Any-key kept as a bonus path: a key arriving while focus is
+        # nowhere focuses the PIN field, a digit counts as digit one.
         self.assertIn("if (firstDigit !== null) pressDigit(firstDigit);", ui)
-        # Initial focus sits on the reveal button so OK alone opens it.
-        self.assertIn('$("btn-show-pad").focus()', ui)
+        # One aim-free pointer click anywhere activates PIN entry.
+        self.assertIn("function activatePinFromPointer(ev)", ui)
+        self.assertIn('"pointerdown", activatePinFromPointer, true', ui)
+
+    def test_action_buttons_solid_and_aria_disabled(self):
+        ui = (Path(__file__).resolve().parents[1] / "app" / "ui.html") \
+            .read_text(encoding="utf-8")
+        # Solid colour-coded groups, no washed-out secondary buttons.
+        self.assertIn("button.reset { background:#b45309", ui)
+        self.assertIn("button.parent { background:#7c3aed", ui)
+        self.assertIn("button.guard { background:#374151", ui)
+        self.assertIn('id="btn-reset-bonus" class="reset"', ui)
+        self.assertIn('id="btn-reset-day" class="reset"', ui)
+        self.assertIn('id="btn-parent-off" class="parent"', ui)
+        self.assertIn('id="btn-enabled" class="guard"', ui)
+        self.assertNotIn('class="secondary"', ui)
+        # Unavailable = aria-disabled + reason, never the disabled
+        # attribute, so arrow navigation can still land on the button.
+        self.assertIn('setAttribute("aria-disabled"', ui)
+        self.assertIn('button[aria-disabled="true"]', ui)
+        self.assertNotIn(".disabled =", ui)
+        self.assertIn('setUnavailable("btn-reset-bonus", bonus <= 0,', ui)
+        self.assertIn('setUnavailable("btn-parent-off", !data.parent_mode,',
+                      ui)
+        self.assertIn('blocked("btn-reset-bonus")', ui)
+        self.assertIn("Chưa có giờ thưởng nào để đặt lại.", ui)
 
     def test_ui_unlock_colour_focus_pulse_reset_day(self):
         ui = (Path(__file__).resolve().parents[1] / "app" / "ui.html") \

@@ -10,7 +10,7 @@ Chỉnh được **cả từ TV lẫn từ Home Assistant**, có **mã PIN** ch�
 > parents adjust settings from the TV (PIN-protected, verified server-side)
 > or from Home Assistant. No cloud, Python stdlib only.
 
-## Tính năng (v0.1.9)
+## Tính năng (v0.2.0)
 
 - Đếm phút xem theo app đang mở trên TV (qua entity `webostv` trong HA).
   Chọn được **app nào tính giờ**: tất cả app trừ danh sách loại trừ
@@ -26,7 +26,10 @@ Chỉnh được **cả từ TV lẫn từ Home Assistant**, có **mã PIN** ch�
 - Nhắc trên TV khi còn **10 phút** và **2 phút** (toast).
 - Hết giờ / tới giờ ngủ / bấm **Khóa ngay**: TV tự mở **trang khóa đỏ toàn
   màn hình** — ảnh nền có lời nhắn vẽ sẵn (tự đặt được trong cài đặt, trống
-  thì theo lý do khóa), nhập PIN bằng phím số remote (bàn phím trên màn hình ẩn), tắt tiếng; trẻ thoát
+  thì theo lý do khóa), bàn phím số hiện sẵn, bấm OK chuột bay một lần
+  ở bất cứ đâu trên màn hình rồi nhập PIN bằng phím số remote (trình
+  duyệt webOS không đưa phím remote cho trang trước cú click đầu tiên —
+  đã kiểm chứng trên TV thật; một click là tối thiểu), tắt tiếng; trẻ thoát
   sang app khác sẽ bị
   **kéo về trang khóa** (watchdog enforce mọi trạng thái khóa; khóa thủ công
   kéo về cả từ app loại trừ). Thoát khóa xem tiếp vẫn **tính vào hạn mức**.
@@ -36,7 +39,10 @@ Chỉnh được **cả từ TV lẫn từ Home Assistant**, có **mã PIN** ch�
   khóa), khóa ngay / mở khóa (nút mở khóa đứng đầu khi đang khóa) /
   bật-tắt Guard. Giao diện **sáng/tối theo hệ thống**.
 - Chỉnh cài đặt từ **panel TV Guard trong sidebar HA** hoặc **ngay trên TV**
-  (nhập PIN bằng remote: phím số, mũi tên, OK).
+  (nhập PIN bằng remote: phím số, mũi tên, OK). Mọi nút nền đặc phân
+  biệt cụm bằng màu; nút chưa dùng được vẫn chọn được bằng mũi tên và
+  báo lý do khi bấm. Điều hướng mũi tên tới cuối thì dừng, không cuộn
+  tròn.
 - Trạng thái mirror sang HA: `sensor.tv_guard_used_minutes`,
   `sensor.tv_guard_remaining_minutes` (theo hạn mức chặt hơn),
   `sensor.tv_guard_session_used_minutes`,
@@ -68,8 +74,7 @@ Chỉnh được **cả từ TV lẫn từ Home Assistant**, có **mã PIN** ch�
    - `api_secret`: chuỗi bí mật tự đặt, để scripts HA gọi API add-on
      (khớp với `tv_guard_api_secret` trong `secrets.yaml`).
    - `launch_mode`: `full` (mặc định từ 0.1.9: mở trang khóa rồi launch
-     trình duyệt fullMode toàn màn hình để nhận phím remote; đang kiểm
-     chứng trên TV thật). Đang dùng bản cũ thì đổi tay sang `full` trong
+     trình duyệt fullMode toàn màn hình). Đang dùng bản cũ thì đổi tay sang `full` trong
      Configuration — giá trị đã lưu không tự đổi theo mặc định mới.
      `launcher_open`/`launcher_launch` là dự phòng.
    - `tv_port`: để `0` (tự nhận diện host port). Chỉ điền khi đã đổi host

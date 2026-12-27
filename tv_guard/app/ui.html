@@ -29,10 +29,17 @@
   button, input, select { font-size:26px; padding:14px 22px; margin:6px;
     border-radius:12px; border:3px solid transparent; }
   button { background:#1f6feb; color:#fff; cursor:pointer; }
-  button.secondary { background:var(--btn2); color:var(--btn2-fg); }
   button.danger { background:#c62828; }
   /* Unlock is dark green, clearly different from the blue bonus row. */
   button.unlock { background:#1b7a43; color:#fff; font-weight:700; }
+  /* Every action button has a solid background, colour-coded by group:
+     bonus blue, unlock green, reset amber, parent purple, lock red,
+     guard dark grey. Unavailable actions stay focusable (aria-disabled,
+     dimmed) so arrow navigation can land on them and explain why. */
+  button.reset { background:#b45309; color:#fff; }
+  button.parent { background:#7c3aed; color:#fff; }
+  button.guard { background:#374151; color:#fff; }
+  button[aria-disabled="true"] { opacity:.55; filter:saturate(.55); }
   /* Remote focus must be obvious from across the room: background
      colour change + slow pulse, not just a border. */
   @keyframes focus-pulse {
@@ -95,30 +102,22 @@
   body.locked #msg { text-align:center; font-size:30px; min-height:40px;
                      text-shadow:0 2px 6px rgba(0,0,0,.8); }
   body.locked #pin-view { background:rgba(0,0,0,.55); text-align:center;
-                          margin:0 0 6vh; padding:20px 24px 26px; }
+                          margin:0 0 3vh; padding:16px 24px 20px; }
   body.locked #pin-view h2 { margin:0 0 6px; font-size:34px; }
   body.locked #pin-input { font-size:56px; }
-  body.locked #pin-pad { display:grid; grid-template-columns:repeat(5, 1fr);
-                         gap:10px; max-width:640px; margin:10px auto; }
-  body.locked #pin-pad button { margin:0; padding:16px 0; font-size:34px;
-                                font-weight:700; }
-  /* Remote-first PIN entry: the on-screen pad is hidden on the lock
-     screen so children cannot watch which digits are pressed. A small
-     fallback button reveals it if the remote sends no digit keys. */
-  #pin-hint, #btn-show-pad { display:none; }
+  /* The number pad is visible immediately on the lock screen — no
+     "show keyboard" step. Verified on a real TV (v0.1.5-v0.1.9):
+     the webOS browser delivers NO remote key (digits, arrows or OK)
+     to the page before the first pointer click, whatever the page
+     does (autofocus, any-key handler, fullMode launch). So the flow
+     is one aim-free pointer click anywhere, then remote digits. */
+  #pin-pad { display:grid; grid-template-columns:repeat(5, 1fr);
+             gap:10px; max-width:640px; margin:10px auto; }
+  #pin-pad button { margin:0; padding:14px 0; font-size:34px;
+                    font-weight:700; background:#1e3a5f; color:#fff; }
+  #pin-hint { display:none; }
   body.locked #pin-hint { display:block; font-size:30px; margin:10px 0; }
-  body.locked #btn-show-pad { display:inline-block; font-size:20px;
-                              padding:8px 16px; opacity:.75; }
-  body.locked #pin-pad, body.locked #pin-clear, body.locked #pin-submit {
-    display:none; }
-  body.locked.show-pad #pin-pad { display:grid; }
-  /* The visible PIN input is autofocused (and refocused while the PIN
-     screen is up) so remote digits + OK work with no pointer click.
-     If webOS still demands a user gesture before delivering digit
-     keys, a click anywhere on the lock screen focuses it too. */
   #bonus-buttons button { margin-right:2px; }
-  body.locked.show-pad #pin-clear, body.locked.show-pad #pin-submit {
-    display:inline-block; }
 </style>
 </head>
 <body>
@@ -136,11 +135,10 @@
     <input id="pin-input" type="password" inputmode="numeric" autofocus
            autocomplete="off" maxlength="8" placeholder="••••"
            aria-label="Nhập mã PIN bằng phím số trên remote">
-    <p id="pin-hint">Bấm phím bất kỳ trên remote để nhập PIN</p>
+    <p id="pin-hint">Bấm OK chuột bay một lần rồi nhập PIN bằng phím số</p>
     <div id="pin-pad"></div>
-    <button class="secondary" id="btn-show-pad">Hiện bàn phím</button>
-    <button class="secondary" id="pin-clear">Xóa</button>
-    <button id="pin-submit">Mở</button>
+    <button class="reset" id="pin-clear">Xóa</button>
+    <button class="unlock" id="pin-submit">Mở</button>
   </section>
 
   <section id="main-view" class="hidden">
@@ -150,12 +148,12 @@
       <div>
         <button id="btn-unlock" class="unlock hidden">🔓 Mở khóa</button>
         <span id="bonus-buttons"></span>
-        <button id="btn-reset-bonus" class="secondary">↩ Đặt lại giờ thưởng</button>
-        <button id="btn-reset-day" class="secondary">🧹 Đặt lại bộ đếm hôm nay</button>
-        <button id="btn-parent">👔 Bố mẹ xem 2 giờ</button>
-        <button id="btn-parent-off" class="secondary">Tắt chế độ bố mẹ</button>
+        <button id="btn-reset-bonus" class="reset">↩ Đặt lại giờ thưởng</button>
+        <button id="btn-reset-day" class="reset">🧹 Đặt lại bộ đếm hôm nay</button>
+        <button id="btn-parent" class="parent">👔 Bố mẹ xem 2 giờ</button>
+        <button id="btn-parent-off" class="parent">Tắt chế độ bố mẹ</button>
         <button id="btn-lock" class="danger">🔒 Khóa ngay</button>
-        <button id="btn-enabled" class="secondary">Bật/tắt Guard</button>
+        <button id="btn-enabled" class="guard">Bật/tắt Guard</button>
       </div>
     </div>
 
@@ -201,7 +199,7 @@
         <input type="text" class="wide" id="set-lock-message" maxlength="200"></label>
       <div>
         <button id="btn-save-settings">💾 Lưu cài đặt</button>
-        <button id="btn-reset-usage" class="secondary">🧹 Đặt lại bộ đếm hôm nay</button>
+        <button id="btn-reset-usage" class="reset">🧹 Đặt lại bộ đếm hôm nay</button>
       </div>
     </div>
   </section>
@@ -216,6 +214,20 @@ let wasPinVisible = false;
 
 function show(id, visible) { $(id).classList.toggle("hidden", !visible); }
 function message(text) { $("msg").textContent = text || ""; }
+function setUnavailable(id, unavailable, reason) {
+  const el = $(id);
+  el.setAttribute("aria-disabled", unavailable ? "true" : "false");
+  el.dataset.unavailableReason = unavailable ? reason : "";
+}
+// Returns true (and explains) when the pressed action is unavailable.
+function blocked(id) {
+  const el = $(id);
+  if (el.getAttribute("aria-disabled") === "true") {
+    message(el.dataset.unavailableReason || "Chưa dùng được lúc này.");
+    return true;
+  }
+  return false;
+}
 
 async function api(path, body) {
   const resp = await fetch(path, {
@@ -280,7 +292,23 @@ async function refresh() {
     const bonus = data.bonus_minutes || 0;
     $("btn-reset-bonus").textContent =
       `↩ Đặt lại giờ thưởng (đang +${bonus} phút)`;
-    $("btn-reset-bonus").disabled = bonus <= 0;
+    // Unavailable actions use aria-disabled, never the disabled
+    // attribute: a truly disabled button is skipped by arrow-key
+    // navigation and looks washed out. These stay focusable, dimmed,
+    // and explain themselves when pressed.
+    setUnavailable("btn-reset-bonus", bonus <= 0,
+                   "Chưa có giờ thưởng nào để đặt lại.");
+    const countersZero = !(data.used_minutes > 0)
+      && !(data.session_used_minutes > 0) && bonus <= 0;
+    setUnavailable("btn-reset-day", countersZero,
+                   "Bộ đếm hôm nay đang ở 0 rồi.");
+    setUnavailable("btn-reset-usage", countersZero,
+                   "Bộ đếm hôm nay đang ở 0 rồi.");
+    setUnavailable("btn-parent", !!data.parent_mode,
+                   "Đang ở chế độ bố mẹ rồi.");
+    setUnavailable("btn-parent-off", !data.parent_mode,
+                   "Chưa bật chế độ bố mẹ.");
+    setUnavailable("btn-lock", !!data.locked, "TV đang khóa rồi.");
     $("status-detail").textContent =
       `App đang xem: ${data.current_app || "—"} · Nguồn: ${data.current_source || "—"}` +
       (data.parent_mode ? " · Đang chế độ bố mẹ" : "") +
@@ -326,8 +354,10 @@ async function refresh() {
 const pad = $("pin-pad");
 for (const d of "1234567890") {
   const b = document.createElement("button");
-  b.textContent = d; b.className = "secondary";
-  b.onclick = () => pressDigit(d);
+  b.textContent = d;
+  // Pointer click on a pad digit also hands focus to the PIN field, so
+  // the parent can continue with remote digit keys right away.
+  b.onclick = () => { pressDigit(d); focusPinInput(); };
   pad.appendChild(b);
 }
 function setPin(value) {
@@ -337,20 +367,6 @@ function setPin(value) {
 function pressDigit(d) { setPin(pin + d); }
 $("pin-clear").onclick = () => { setPin(""); focusPinInput(); };
 function backspacePin() { setPin(pin.slice(0, -1)); }
-function revealPinPad() {
-  document.body.classList.add("show-pad");
-  $("btn-show-pad").textContent = "Ẩn bàn phím";
-  focusPinInput();
-}
-$("btn-show-pad").onclick = () => {
-  if (document.body.classList.contains("show-pad")) {
-    document.body.classList.remove("show-pad");
-    $("btn-show-pad").textContent = "Hiện bàn phím";
-    $("btn-show-pad").focus();
-  } else {
-    revealPinPad();
-  }
-};
 $("pin-submit").onclick = submitPin;
 async function submitPin() {
   if (!pin) return;  // OK with no digits must not burn a PIN attempt
@@ -379,11 +395,12 @@ function renderBonusButtons(options) {
     box.appendChild(b);
   }
 }
-$("btn-parent").onclick = () => action("parent2h");
-$("btn-parent-off").onclick = () => action("parent_off");
-$("btn-lock").onclick = () => action("lock");
+$("btn-parent").onclick = () => { if (!blocked("btn-parent")) action("parent2h"); };
+$("btn-parent-off").onclick = () => { if (!blocked("btn-parent-off")) action("parent_off"); };
+$("btn-lock").onclick = () => { if (!blocked("btn-lock")) action("lock"); };
 $("btn-unlock").onclick = () => action("unlock");
 $("btn-reset-bonus").onclick = () => {
+  if (blocked("btn-reset-bonus")) return;
   const bonus = (lastStatus && lastStatus.bonus_minutes) || 0;
   if (confirm(`Đặt lại giờ thưởng về 0? Đang thưởng +${bonus} phút, ` +
               "bỏ hết có thể khóa TV ngay nếu đã hết giờ.")) {
@@ -433,14 +450,15 @@ function renderSeenApps(data) {
 }
 $("btn-enabled").onclick = () =>
   action("set_enabled", {enabled: !(lastStatus && lastStatus.enabled)});
-function resetDay() {
+function resetDay(id) {
+  if (blocked(id)) return;
   if (confirm("Đặt lại bộ đếm hôm nay về 0? Phút đã xem, phút phiên này " +
               "và giờ thưởng đều về 0. Khóa thủ công/giờ ngủ vẫn giữ.")) {
     action("reset_day");
   }
 }
-$("btn-reset-day").onclick = resetDay;
-$("btn-reset-usage").onclick = resetDay;
+$("btn-reset-day").onclick = () => resetDay("btn-reset-day");
+$("btn-reset-usage").onclick = () => resetDay("btn-reset-usage");
 $("btn-set-pin").onclick = async () => {
   await action("set_pin", {
     current_pin: $("pin-current").value, new_pin: $("pin-new").value});
@@ -481,10 +499,12 @@ function focusables() {
       && getComputedStyle(el).visibility !== "hidden");
 }
 // Pure geometry: rects = [{left,top,width,height}], returns the index
-// focus should move to for dir ("up"/"down"/"left"/"right"), or -1.
-// Nearest candidate in that direction wins (primary-axis distance plus
-// weighted cross-axis distance); with nothing that way, wrap around to
-// the opposite edge so focus never gets stuck at a row/column end.
+// focus should move to for dir ("up"/"down"/"left"/"right"), or -1
+// when nothing lies that way. Nearest candidate in that direction
+// wins (primary-axis distance plus weighted cross-axis distance).
+// NO wrap-around: at the last row/column focus stops there, and
+// pressing the same arrow again stays put (parent's request — the
+// v0.1.9 wrap made navigation feel like it scrolled in a circle).
 function spatialPick(rects, current, dir) {
   if (!rects.length || current < 0 || current >= rects.length) return -1;
   const c = rects.map(r => ({x: r.left + r.width / 2,
@@ -493,35 +513,35 @@ function spatialPick(rects, current, dir) {
   const horiz = dir === "left" || dir === "right";
   const sign = (dir === "right" || dir === "down") ? 1 : -1;
   let best = -1, bestScore = Infinity;
+  const curRect = rects[current];
   rects.forEach((r, i) => {
     if (i === current) return;
     const primary = horiz ? (c[i].x - cur.x) * sign
                           : (c[i].y - cur.y) * sign;
     if (primary <= 4) return;  // not in that direction (4px tolerance)
+    // Left/Right stay in the same row band: without vertical overlap
+    // the pick would jump diagonally to another row, which feels like
+    // wrapping. Row changes are Up/Down's job.
+    if (horiz && !(r.top < curRect.top + curRect.height
+                   && curRect.top < r.top + r.height)) return;
     const cross = horiz ? Math.abs(c[i].y - cur.y)
                         : Math.abs(c[i].x - cur.x);
     const score = primary + cross * 2.5;
     if (score < bestScore) { bestScore = score; best = i; }
   });
-  if (best >= 0) return best;
-  // Wrap: opposite edge, closest on the cross axis.
-  rects.forEach((r, i) => {
-    if (i === current) return;
-    const edge = horiz ? c[i].x * sign : c[i].y * sign;
-    const cross = horiz ? Math.abs(c[i].y - cur.y)
-                        : Math.abs(c[i].x - cur.x);
-    const score = edge + cross * 2.5;
-    if (score < bestScore) { bestScore = score; best = i; }
-  });
-  return best;
+  return best;  // -1 at the edge: focus stays where it is
 }
 function moveFocus(dir) {
   const items = focusables();
   if (!items.length) return;
   let idx = items.indexOf(document.activeElement);
-  if (idx < 0) idx = dir === "up" || dir === "left" ? items.length - 1 : 0;
-  else idx = spatialPick(
-    items.map(el => el.getBoundingClientRect()), idx, dir);
+  if (idx < 0) idx = 0;
+  else {
+    const next = spatialPick(
+      items.map(el => el.getBoundingClientRect()), idx, dir);
+    if (next < 0) return;  // edge reached: stop, do not wrap
+    idx = next;
+  }
   const target = items[idx];
   if (target) {
     target.focus({preventScroll: true});
@@ -533,14 +553,8 @@ function focusPinInput() {
   if (el) el.focus({preventScroll: true});
 }
 function focusPinEntry() {
-  // Pad hidden on the lock screen: initial focus on the reveal button,
-  // so OK alone opens the pad even if no other key reaches the page.
-  if (document.body.classList.contains("locked")
-      && !document.body.classList.contains("show-pad")) {
-    $("btn-show-pad").focus();
-  } else {
-    focusPinInput();
-  }
+  // Pad is always visible now; entry focus is the PIN field itself.
+  focusPinInput();
 }
 function focusFirst() {
   if (!$("pin-view").classList.contains("hidden")) { focusPinEntry(); return; }
@@ -549,14 +563,25 @@ function focusFirst() {
 // Digits typed straight into the focused PIN field (the normal path
 // once webOS grants focus) sync into the PIN buffer.
 $("pin-input").addEventListener("input", ev => setPin(ev.target.value));
-// Fallback: one click anywhere on the lock screen (no aiming at a
-// button) focuses the PIN field.
-document.addEventListener("click", ev => {
-  if (!$("pin-view").classList.contains("hidden")
-      && !["BUTTON", "INPUT", "SELECT"].includes(ev.target.tagName)) {
-    focusPinInput();
-  }
-});
+// One pointer click ANYWHERE on the lock screen activates PIN entry —
+// no aiming at a button. Why the v0.1.7 click-anywhere still forced
+// aiming at "Hiện bàn phím" on the real TV: it listened only for the
+// bubble-phase "click", ignored clicks landing on BUTTON/INPUT/SELECT
+// (most of the card), never revealed the hidden pad, and did not
+// preventDefault, so the browser's own pointer-focus handling could
+// drop focus back to <body> after the handler ran. Now: capture-phase
+// pointerdown + mousedown + click over the whole document, pad
+// already visible, preventDefault on non-button targets so focus
+// sticks in the PIN field, and button clicks hand focus over too.
+function activatePinFromPointer(ev) {
+  if ($("pin-view").classList.contains("hidden")) return;
+  if (["BUTTON", "SELECT"].includes(ev.target.tagName)) return;
+  ev.preventDefault();
+  focusPinInput();
+}
+document.addEventListener("pointerdown", activatePinFromPointer, true);
+document.addEventListener("mousedown", activatePinFromPointer, true);
+document.addEventListener("click", activatePinFromPointer, true);
 // Keep focus while the PIN screen is up (status refreshes must not
 // drop it), but never steal focus from buttons/settings the parent
 // deliberately moved to.
@@ -572,22 +597,20 @@ document.addEventListener("keydown", ev => {
   const pinVisible = !$("pin-view").classList.contains("hidden")
     && (document.activeElement.tagName !== "INPUT"
         || document.activeElement.id === "pin-input");
-  // Lock screen, pad still hidden: ANY remote key that reaches the page
-  // (arrows/OK navigate focus and do arrive; digit keys may not before
-  // a pointer gesture) reveals the number pad and focuses the PIN
-  // field — no mouse needed. A digit counts as the first PIN digit;
-  // every other key is swallowed so OK/arrows cannot submit an empty
-  // PIN or burn an attempt.
-  const padHidden = pinVisible
-    && document.body.classList.contains("locked")
-    && !document.body.classList.contains("show-pad");
-  if (padHidden) {
-    ev.preventDefault();
-    revealPinPad();
+  // Any-key activation, kept just in case a key does reach the page
+  // before the pointer click (on the tested TV none do): if focus is
+  // nowhere on the PIN screen, the first key focuses the PIN field;
+  // a digit also counts as the first PIN digit. Keys pressed while a
+  // pad button is focused keep their normal navigation meaning.
+  if (pinVisible && document.body.classList.contains("locked")
+      && (!document.activeElement
+          || document.activeElement === document.body)) {
     let firstDigit = null;
     if (/^[0-9]$/.test(ev.key || "")) firstDigit = ev.key;
     else if (code >= 48 && code <= 57) firstDigit = String(code - 48);
     else if (code >= 96 && code <= 105) firstDigit = String(code - 96);
+    ev.preventDefault();
+    focusPinInput();
     if (firstDigit !== null) pressDigit(firstDigit);
     return;
   }
