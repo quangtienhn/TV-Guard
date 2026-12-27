@@ -10,7 +10,7 @@ Chỉnh được **cả từ TV lẫn từ Home Assistant**, có **mã PIN** ch�
 > parents adjust settings from the TV (PIN-protected, verified server-side)
 > or from Home Assistant. No cloud, Python stdlib only.
 
-## Tính năng (v0.4.1)
+## Tính năng (v0.4.2)
 
 - Đếm phút xem theo app đang mở trên TV (qua entity `webostv` trong HA).
   Chọn được **app nào tính giờ**: tất cả app trừ danh sách loại trừ
@@ -47,7 +47,11 @@ Chỉnh được **cả từ TV lẫn từ Home Assistant**, có **mã PIN** ch�
   remote đi thẳng vào trang). **Ảnh nền khóa đổi tùy ý** được: panel
   HA tải ảnh JPG/PNG/WebP (≤8MB) lên, màn hình khóa dùng ảnh đó phủ
   toàn màn hình kèm lớp phủ mờ và lời nhắn chữ trắng; xóa ảnh là về
-  nền đỏ mặc định.
+  nền đỏ mặc định. Từ 0.4.2 **EXIF/metadata (GPS, thời gian, model
+  máy…) bị xoá tự động khi tải lên** (chỉ cắt segment/chunk, không
+  re-encode; ảnh hỏng cấu trúc bị từ chối) vì ảnh nền được phục vụ
+  trong LAN không cần đăng nhập cho trang TV đọc — ảnh dọc điện thoại
+  nên xoay đúng chiều trước, cờ xoay EXIF cũng bị xoá.
 - **Thưởng nhiều mức** (mặc định +10/+15/+20/+30/+45 phút, chỉnh được
   trong cài đặt, cộng vào cả hạn mức phiên lẫn ngày) và nút **đặt lại
   giờ thưởng** về 0, **chế độ bố mẹ xem 2 giờ** (không tính giờ, không

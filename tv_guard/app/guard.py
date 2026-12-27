@@ -5,6 +5,7 @@ All datetimes passed in must be timezone-aware (Asia/Saigon in production).
 """
 from __future__ import annotations
 
+import binascii
 import hashlib
 import hmac
 import secrets
@@ -13,7 +14,7 @@ import time
 from datetime import date, datetime, timedelta
 from xml.sax.saxutils import escape as xml_escape
 
-VERSION = "0.4.1"
+VERSION = "0.4.2"
 
 DEFAULT_SETTINGS = {
     "enabled": True,
@@ -579,6 +580,162 @@ def detect_lock_bg_image(data: bytes):
     if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "webp", LOCK_BG_TYPES["webp"]
     return None
+
+
+# Metadata stripping (v0.4.2): the stored background is served on the
+# LAN without authentication (the TV page must read it), so EXIF GPS /
+# timestamps / device model from a phone photo must not survive the
+# upload. Pure container surgery with the stdlib only: metadata
+# segments/chunks are dropped, image data is copied byte for byte
+# (no re-encode, no quality loss). Structurally broken files raise
+# ValueError so the server rejects the upload instead of storing the
+# original with its metadata intact.
+
+def _strip_jpeg_metadata(data: bytes) -> bytes:
+    # APP1 = EXIF/XMP, APP12 = old camera info, APP13 = Photoshop/IPTC,
+    # COM = free-text comment. APP0 JFIF, APP2 ICC and APP14 Adobe
+    # (colour transform) are display data and stay.
+    drop = {0xE1, 0xEC, 0xED, 0xFE}
+    sof = {0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7,
+           0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF}
+    if len(data) < 4 or data[:2] != b"\xff\xd8":
+        raise ValueError("jpeg: missing SOI")
+    out = bytearray(b"\xff\xd8")
+    pos = 2
+    seen_sof = seen_sos = False
+    while True:
+        # A marker is 0xFF (extra 0xFFs are fill) + a non-zero byte.
+        if pos >= len(data) or data[pos] != 0xFF:
+            raise ValueError("jpeg: expected marker")
+        start = pos
+        while pos < len(data) and data[pos] == 0xFF:
+            pos += 1
+        if pos >= len(data) or data[pos] == 0x00:
+            raise ValueError("jpeg: truncated marker")
+        marker = data[pos]
+        pos += 1
+        if marker == 0xD9:  # EOI; anything after it is not image data
+            if not (seen_sof and seen_sos):
+                raise ValueError("jpeg: no frame/scan")
+            out += b"\xff\xd9"
+            return bytes(out)
+        if marker == 0xD8 or 0xD0 <= marker <= 0xD7 or marker == 0x01:
+            raise ValueError("jpeg: stray standalone marker")
+        if pos + 2 > len(data):
+            raise ValueError("jpeg: truncated segment")
+        seg_len = int.from_bytes(data[pos:pos + 2], "big")
+        if seg_len < 2 or pos + seg_len > len(data):
+            raise ValueError("jpeg: segment overruns file")
+        segment = data[start:pos + seg_len]
+        pos += seg_len
+        if marker in sof:
+            seen_sof = True
+        if marker not in drop:
+            out += segment
+        if marker == 0xDA:  # SOS: entropy-coded scan follows
+            seen_sos = True
+            scan_start = pos
+            while True:
+                idx = data.find(b"\xff", pos)
+                if idx < 0 or idx + 1 >= len(data):
+                    raise ValueError("jpeg: scan without end marker")
+                nxt = data[idx + 1]
+                if nxt == 0x00 or 0xD0 <= nxt <= 0xD7:
+                    pos = idx + 2  # escaped 0xFF / restart marker
+                    continue
+                if nxt == 0xFF:
+                    pos = idx + 1  # fill byte, re-examine
+                    continue
+                # Real marker (next scan of a progressive file, DHT,
+                # EOI...): scan data ends here, outer loop takes over.
+                out += data[scan_start:idx]
+                pos = idx
+                break
+
+
+def _strip_png_metadata(data: bytes) -> bytes:
+    drop = {b"eXIf", b"tEXt", b"iTXt", b"zTXt", b"tIME"}
+    if len(data) < 8 or data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("png: bad signature")
+    out = bytearray(data[:8])
+    pos = 8
+    seen_ihdr = seen_idat = False
+    while True:
+        if pos + 8 > len(data):
+            raise ValueError("png: truncated chunk header")
+        size = int.from_bytes(data[pos:pos + 4], "big")
+        ctype = data[pos + 4:pos + 8]
+        if not ctype.isalpha():
+            raise ValueError("png: bad chunk type")
+        end = pos + 12 + size
+        if end > len(data):
+            raise ValueError("png: chunk overruns file")
+        chunk = data[pos:end]
+        crc = int.from_bytes(data[end - 4:end], "big")
+        if binascii.crc32(data[pos + 4:end - 4]) & 0xFFFFFFFF != crc:
+            raise ValueError("png: chunk CRC mismatch")
+        if not seen_ihdr and ctype != b"IHDR":
+            raise ValueError("png: IHDR must be first")
+        seen_ihdr = seen_ihdr or ctype == b"IHDR"
+        seen_idat = seen_idat or ctype == b"IDAT"
+        pos = end
+        if ctype not in drop:
+            out += chunk
+        if ctype == b"IEND":
+            if not seen_idat:
+                raise ValueError("png: no IDAT")
+            return bytes(out)  # trailing bytes after IEND are dropped
+
+
+def _strip_webp_metadata(data: bytes) -> bytes:
+    if len(data) < 12 or data[:4] != b"RIFF" or data[8:12] != b"WEBP":
+        raise ValueError("webp: bad RIFF header")
+    riff_end = 8 + int.from_bytes(data[4:8], "little")
+    if riff_end < 12 or riff_end > len(data):
+        raise ValueError("webp: RIFF size overruns file")
+    chunks = []
+    pos = 12
+    seen_image = False
+    while pos < riff_end:
+        if pos + 8 > riff_end:
+            raise ValueError("webp: truncated chunk header")
+        fourcc = data[pos:pos + 4]
+        size = int.from_bytes(data[pos + 4:pos + 8], "little")
+        end = pos + 8 + size + (size & 1)  # chunks are even-aligned
+        if end > riff_end:
+            raise ValueError("webp: chunk overruns file")
+        payload = bytearray(data[pos + 8:pos + 8 + size])
+        if fourcc in (b"VP8 ", b"VP8L", b"VP8X"):
+            seen_image = True
+        if fourcc == b"VP8X":
+            if size < 10:
+                raise ValueError("webp: short VP8X")
+            payload[0] &= ~0x0C  # clear EXIF (0x08) + XMP (0x04) flags
+        if fourcc not in (b"EXIF", b"XMP "):
+            chunks.append((fourcc, bytes(payload)))
+        pos = end
+    if not seen_image:
+        raise ValueError("webp: no image chunk")
+    body = bytearray(b"WEBP")
+    for fourcc, payload in chunks:
+        body += fourcc + len(payload).to_bytes(4, "little") + payload
+        if len(payload) & 1:
+            body += b"\x00"
+    return b"RIFF" + len(body).to_bytes(4, "little") + bytes(body)
+
+
+def strip_lock_bg_metadata(data: bytes, ext: str) -> bytes:
+    """Return the image with EXIF/metadata removed, image data intact.
+
+    Raises ValueError on a structurally broken file; the caller must
+    reject the upload rather than store the original."""
+    if ext == "jpg":
+        return _strip_jpeg_metadata(data)
+    if ext == "png":
+        return _strip_png_metadata(data)
+    if ext == "webp":
+        return _strip_webp_metadata(data)
+    raise ValueError(f"unsupported image type: {ext}")
 
 
 def render_lock_svg(settings: dict, lock_reason: str) -> str:

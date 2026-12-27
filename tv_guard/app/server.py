@@ -662,6 +662,17 @@ class Handler(BaseHTTPRequestHandler):
                 "ok": False,
                 "error": "Chỉ nhận ảnh JPG, PNG hoặc WebP."})
         ext, _mime = detected
+        # The stored file is served on the LAN without auth (the TV
+        # page reads it), so EXIF/metadata (GPS, time, device model)
+        # is stripped before saving. A structurally broken image is
+        # rejected outright: never store the original with metadata.
+        try:
+            data = guard.strip_lock_bg_metadata(data, ext)
+        except ValueError:
+            return self._json(400, {
+                "ok": False,
+                "error": "Ảnh hỏng cấu trúc, không tải lên được. "
+                         "Thử xuất lại ảnh JPG/PNG/WebP khác."})
         DATA_DIR.mkdir(parents=True, exist_ok=True)
         tmp = DATA_DIR / f"lock-bg-custom.{ext}.tmp"
         tmp.write_bytes(data)

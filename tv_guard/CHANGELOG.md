@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.4.2
+
+- **Xoá EXIF/metadata khi tải ảnh nền**: ảnh lưu trong add-on được
+  trang TV đọc qua đường dẫn cố định không cần đăng nhập trong LAN,
+  nên từ 0.4.2 server xoá metadata trước khi lưu — JPEG bỏ
+  APP1 (EXIF/XMP), APP12, APP13 (Photoshop/IPTC), COM; PNG bỏ
+  eXIf/tEXt/iTXt/zTXt/tIME; WebP bỏ chunk EXIF/XMP và xoá cờ tương
+  ứng trong VP8X. Chỉ cắt segment/chunk bằng thư viện chuẩn, không
+  re-encode, dữ liệu ảnh giữ nguyên từng byte (profile màu
+  ICC/APP2/iCCP/ICCP vẫn giữ). Ảnh hỏng cấu trúc bị **từ chối tải
+  lên** thay vì lưu nguyên bản còn metadata. Lưu ý: ảnh dọc chụp
+  bằng điện thoại dựa vào cờ xoay EXIF có thể hiện ngang — xoay đúng
+  chiều trước khi tải. Panel có ghi chú ngắn ngay dưới ô chọn ảnh.
+- **Chưa kiểm chứng trên TV thật**: tải ảnh chụp điện thoại làm nền,
+  màn hình khóa hiển thị đúng chiều/màu.
+
 ## 0.4.1
 
 - **Mở khóa sau khi hết quota phiên = bắt đầu phiên mới**: trước đây
