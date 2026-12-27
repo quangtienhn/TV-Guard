@@ -16,7 +16,7 @@ khóa nếu trẻ chuyển sang app khác. Trạng thái lưu trong `/data/state
 | `tv_entity` | Entity `media_player` của TV LG (tích hợp LG webOS TV). |
 | `ha_lan_host` | IP LAN của máy HA, TV dùng để mở trang khóa. Bắt buộc điền. |
 | `api_secret` | Bí mật cho scripts HA gọi `/api/action` (header `X-Api-Secret`). Để trống = tắt đường này. |
-| `launch_mode` | `launcher_open` (mặc định, kiểm chứng trên TV thật) hoặc `launcher_launch` dự phòng. |
+| `launch_mode` | `full` (mặc định từ 0.1.9, đang kiểm chứng: mở trang khóa rồi launch trình duyệt `fullMode` toàn màn hình để nhận phím remote; bản cũ phải đổi tay sang `full`). `launcher_open`/`launcher_launch` dự phòng. |
 | `tv_port` | `0` = tự nhận diện host port qua Supervisor. Điền số cổng (vd `8766`) để ép dùng cổng đó cho URL trang khóa. |
 
 ## PIN
@@ -45,12 +45,14 @@ giờ ngủ / khóa thủ công). Xem `app_id` thật của từng app ở
 
 Trang khóa mở trên trình duyệt sẵn của TV, không cần cài app lên TV.
 URL trang khóa có cache-bust mỗi lần launch để TV không hiện trang cũ
-bị cache; nhập PIN bằng phím số remote rồi nhấn OK ngay khi trang khóa
-hiện, không cần di chuột: ô PIN hiển thị thật tự focus (bàn phím trên
-màn hình ẩn, có nút hiện dự phòng; click bất cứ đâu trên màn hình khóa
-cũng focus ô PIN). Nếu trình duyệt webOS vẫn đòi thao tác người dùng
-mới cấp phím số cho trang thì trang web không triệt để được — cần app
-`.ipk` native trên TV (phase 2). Giao diện sáng/tối theo hệ thống. Thưởng/chế độ bố mẹ/mở khóa khi đang khóa sẽ tắt mute và quay
+bị cache. Từ 0.1.9 `launch_mode: full` launch trình duyệt ở chế độ
+`fullMode` toàn màn hình (giả thuyết: chế độ thường giữ focus phím ở
+thanh địa chỉ nên không phím remote nào tới trang trước thao tác
+chuột; đang chờ kiểm chứng trên TV thật — trang toàn màn hình không
+thanh địa chỉ + bấm số/OK/mũi tên không chạm chuột là đạt). Điều hướng
+mũi tên trên trang TV theo hình học, vòng qua mọi hàng nút. Icon
+add-on: upload tay `icon.png` (256×256) + `logo.png` (512×256) vào
+thư mục `tv_guard/` trên GitHub web rồi Check for updates trong HA. Giao diện sáng/tối theo hệ thống. Thưởng/chế độ bố mẹ/mở khóa khi đang khóa sẽ tắt mute và quay
 lại app đang xem trước đó.
 
 ### Hạn mức phiên và ngưỡng nghỉ — đánh đổi cần biết

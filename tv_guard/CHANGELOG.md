@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.1.9
+
+- **Launch fullMode (giả thuyết đang kiểm chứng)**: any-key vẫn hỏng
+  trên TV thật — mũi tên/OK cũng không tới trang trước thao tác chuột,
+  tức trình duyệt mở kiểu thường giữ focus phím ở phần chrome của nó.
+  `launch_mode: full` (mặc định mới) mở trang khóa bằng
+  `system.launcher/open` (điều hướng đã kiểm chứng) rồi launch trình
+  duyệt với `params {target, fullMode: true}` để trang toàn màn hình
+  và nhận phím remote. Payload `launcher_launch` cũng sửa thành
+  `params` + `fullMode` (bản cũ `{id, target}` thiếu cả hai).
+  `launcher_open`/`launcher_launch` giữ làm dự phòng. **Đang dùng bản
+  cũ phải đổi tay `launch_mode` sang `full`** trong Configuration.
+  Watchdog kéo về giãn thành 10 giây tránh launch lặp nhấp nháy.
+- **Điều hướng mũi tên theo hình học**: tự viết spatial navigation,
+  phím mũi tên chuyển focus tới nút gần nhất theo hướng, vòng qua
+  hàng/cột khác và cuộn vào tầm nhìn — không còn kẹt ở nút cuối hàng
+  (+45). Trái/phải trong ô nhập liệu giữ hành vi gốc; OK trên nút đang
+  focus bấm nút đó (đi được cả bàn phím PIN).
+- **Icon/logo mới**: khiên + nút play gradient cyan→tím trên nền navy.
+  File PNG không đẩy qua connector được — upload tay `icon.png` +
+  `logo.png` vào `tv_guard/` trên GitHub web. Icon trong panel đồng bộ.
+
 ## 0.1.8
 
 - **Bấm phím bất kỳ trên remote để nhập PIN**: màn hình khóa hiện hướng

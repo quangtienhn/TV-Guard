@@ -443,9 +443,72 @@ class TestRemotePinEntry(unittest.TestCase):
         self.assertIn('id="btn-show-pad"', self.ui)
         self.assertIn("body.locked.show-pad #pin-pad { display:grid; }", self.ui)
 
-    def test_launch_mode_default_is_launcher_open(self):
-        self.assertIn("launch_mode: launcher_open", self.config)
-        self.assertIn('"launch_mode": "launcher_open"', self.server)
+    def test_launch_mode_default_is_full(self):
+        self.assertIn("launch_mode: full", self.config)
+        self.assertIn('"launch_mode": "full"', self.server)
+        self.assertIn("list(full|launcher_open|launcher_launch)", self.config)
+
+    def test_launch_commands_full_sequence(self):
+        url = "http://192.168.1.105:8766/lock?v=0.1.9&t=1"
+        cmds = guard.launch_commands("full", url)
+        # Proven navigation first, then fullMode launch at the same URL.
+        self.assertEqual(cmds[0], ("system.launcher/open", {"target": url}))
+        self.assertEqual(cmds[1][0], "system.launcher/launch")
+        self.assertEqual(cmds[1][1]["id"], "com.webos.app.browser")
+        self.assertEqual(cmds[1][1]["params"],
+                         {"target": url, "fullMode": True})
+
+    def test_launch_commands_fallbacks(self):
+        url = "http://h/lock"
+        self.assertEqual(guard.launch_commands("launcher_open", url),
+                         [("system.launcher/open", {"target": url})])
+        launch = guard.launch_commands("launcher_launch", url)
+        self.assertEqual(len(launch), 1)
+        self.assertEqual(launch[0][1]["params"],
+                         {"target": url, "fullMode": True})
+        # Unknown mode falls back to the safest sequence, never nothing.
+        self.assertEqual(guard.launch_commands("bogus", url),
+                         guard.launch_commands("full", url))
+        self.assertIn("guard.launch_commands", self.server)
+
+    def test_spatial_navigation_wiring(self):
+        self.assertIn("function spatialPick(rects, current, dir)", self.ui)
+        self.assertIn("function moveFocus(dir)", self.ui)
+        self.assertIn('querySelectorAll("button, input, select")', self.ui)
+        self.assertIn("scrollIntoView", self.ui)
+        # Left/Right inside a typing field keep native caret behaviour.
+        self.assertIn('arrowDir === "left" || arrowDir === "right"', self.ui)
+        # OK on a focused button clicks it (pad digits navigable).
+        self.assertIn('["BUTTON", "SELECT"].includes(', self.ui)
+
+    def test_spatial_pick_geometry(self):
+        # Run the pure JS function under node: a bonus row, then a row
+        # below it. Down/right from the last bonus button (+45) must
+        # reach the row below / wrap, never stick.
+        import json as _json, re, shutil, subprocess
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not available")
+        fn = re.search(r"function spatialPick.*?\n}\n", self.ui, re.S).group(0)
+        rects = ([{"left": i * 110, "top": 0, "width": 100, "height": 50}
+                  for i in range(6)] +
+                 [{"left": i * 160, "top": 80, "width": 150, "height": 50}
+                  for i in range(3)])
+        script = fn + f"""
+const r = {_json.dumps(rects)};
+const out = [spatialPick(r, 5, "down"), spatialPick(r, 5, "right"),
+             spatialPick(r, 0, "left"), spatialPick(r, 8, "down"),
+             spatialPick(r, 6, "up"), spatialPick(r, 2, "right")];
+console.log(JSON.stringify(out));"""
+        got = _json.loads(subprocess.run(
+            [node, "-e", script], capture_output=True, text=True,
+            check=True).stdout)
+        self.assertIn(got[0], (6, 7, 8))   # +45 down -> row below
+        self.assertNotEqual(got[1], 5)     # +45 right wraps, not stuck
+        self.assertNotEqual(got[2], 0)     # first left wraps
+        self.assertIn(got[3], (0, 1, 2, 3, 4, 5))  # bottom down wraps up
+        self.assertIn(got[4], (0, 1, 2))   # row below up -> bonus row
+        self.assertEqual(got[5], 3)        # right along the row
 
     def test_bonus_return_wiring_in_server(self):
         self.assertIn("def return_to_last_app", self.server)
