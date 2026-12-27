@@ -6,12 +6,15 @@
 <title>TV Guard</title>
 <style>
   * { box-sizing: border-box; }
-  /* Design system (v0.7.0): the control panel is light and calm,
-     after the parent's YGuard reference — cream background, white
-     cards with a thin warm border, navy text, teal accent, outline
-     buttons, one solid teal primary per card. The lock screen keeps
-     its blue v0.5.0 style untouched (see body.lock-layout below);
-     yellow is reserved for the selected control on the TV. */
+  /* Design system (v0.7.1): in the HA ingress iframe the panel
+     follows Home Assistant's own theme. CSS variables do not cross
+     an iframe boundary, so the script in <head> reads the classic
+     HA variables from the same-origin parent (home-assistant root,
+     body, then html) and maps them onto the local names below.
+     The cream/white/navy values are only the fallback for the
+     TV/LAN page, which has no HA parent. Teal/red/yellow stay as
+     accents in both themes. The lock screen keeps its blue v0.5.0
+     style untouched (see body.lock-layout below). */
   :root {
     --bg:#faf6ef; --surface:#ffffff; --surface2:#f4efe4;
     --fg:#14213d; --muted:#5b6472; --border:#e5ded2;
@@ -19,6 +22,9 @@
     --bonus:#0f766e; --unlock:#0f766e; --reset:#5b6472;
     --parent:#0f766e; --danger:#b42318; --guard:#5b6472;
     --neutral:#0f766e; --focus:#f7d774;
+    --teal-text:#0b5f58; --danger-text:#b42318;
+    --outline:#cfd6de; --pill-bg:#ece7dd; --progress-bg:#e8e2d4;
+    --danger-bg:#fdf3f2; --danger-border:#e5b4ae;
     --input-bg:#ffffff; --input-fg:#14213d;
     --radius:14px; --gap:12px; --btn-h:58px; --fs:22px;
     color-scheme: light;
@@ -36,6 +42,7 @@
   .card { background:var(--surface); border:1px solid var(--border);
           border-radius:22px; padding:24px 26px; margin:18px 0;
           box-shadow:0 2px 10px rgba(20,33,61,.05);
+          box-shadow:0 2px 10px color-mix(in srgb, var(--fg) 7%, transparent);
           min-width:0; }
   /* Panel header: brand row + grey status pill, like the reference. */
   #panel-header { display:flex; justify-content:space-between;
@@ -45,13 +52,13 @@
   #panel-brand .sep { opacity:.4; font-weight:400; }
   #panel-app { font-size:22px; font-weight:600; color:var(--muted);
     overflow-wrap:anywhere; }
-  #panel-pill { background:#ece7dd; color:var(--fg);
+  #panel-pill { background:var(--pill-bg); color:var(--fg);
     border-radius:999px; padding:8px 20px; font-size:18px;
     font-weight:700; border:1px solid var(--border);
     white-space:nowrap; max-width:100%; }
   #panel-pill .dot { color:var(--teal); }
   .hidden { display:none !important; }
-  #msg { min-height:32px; color:var(--teal-dark); font-weight:700;
+  #msg { min-height:32px; color:var(--teal-text); font-weight:700;
          overflow-wrap:anywhere; }
   /* The drawn sun/waves decor belongs to the lock screen only. */
   #lock-decor { display:none; }
@@ -59,13 +66,26 @@
   /* Overview: two big remaining-time columns with thin progress
      bars, then the secondary used/bonus figures. minmax(0,1fr)
      everywhere so a long label can never push past the card. */
-  .stat-grid { display:grid;
-               grid-template-columns:repeat(2, minmax(0, 1fr));
-               gap:8px 28px; margin-bottom:6px; }
+  /* Overview card: status | session | day in three zones with
+     vertical rules on a wide screen (desktop reference), stacked
+     with horizontal rules on a phone. */
+  .overview-grid { display:grid; min-width:0;
+               grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) minmax(0,1fr); }
+  .overview-zone { min-width:0; padding:2px 26px 4px; }
+  .overview-zone:first-child { padding-left:0; }
+  .overview-zone:last-child { padding-right:0; }
+  .overview-zone + .overview-zone { border-left:1px solid var(--border); }
+  .overview-zone h2 { margin-bottom:8px; }
+  .overview-mini { display:grid; gap:6px 18px; margin-top:14px;
+               grid-template-columns:repeat(2, minmax(0, 1fr)); }
   .stat { min-width:0; padding:4px 0 10px; }
+  /* Zone padding must win over .stat, or the session/day text
+     touches the vertical divider. */
+  .overview-zone.stat { padding:2px 26px 10px; }
+  .overview-zone.stat:last-child { padding-right:0; }
   .stat .label { font-size:.82em; color:var(--fg); font-weight:700; }
   .progress { height:7px; border-radius:999px; margin-top:10px;
-              background:#e8e2d4; overflow:hidden; }
+              background:var(--progress-bg); overflow:hidden; }
   .progress > div { height:100%; width:0; border-radius:999px;
                     background:var(--teal); transition:width .6s; }
   #bar-day { background:var(--blue); }
@@ -76,12 +96,23 @@
                font-variant-numeric:tabular-nums;
                overflow-wrap:anywhere; }
   .stat.secondary { border-top:1px solid var(--border);
-                    padding-top:12px; }
+                    padding-top:10px; }
   .stat.secondary .value { font-size:1.25em; }
   #status-detail { font-size:.85em; margin:8px 0 2px;
                    overflow-wrap:anywhere; }
 
-  /* Action groups: outline buttons on white, equal height/radius;
+  /* Below the overview: control | settings side by side on a wide
+     screen, one column on a phone. SSAP/background/PIN are their
+     own cards in a row underneath (auto-fit, so a lone PIN card on
+     the TV stretches instead of leaving a hole). */
+  .panel-columns { display:grid; gap:18px; align-items:start;
+                   grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr); }
+  .panel-columns > .card, .aux-grid > .card { margin:0; min-width:0; }
+  .aux-grid { display:grid; gap:18px; margin-top:18px;
+              grid-template-columns:repeat(auto-fit,
+                minmax(min(420px, 100%), 1fr)); }
+
+  /* Action groups: outline buttons, equal height/radius;
      teal for the useful action, red only for Khóa ngay. */
   .group-label { font-size:.72em; text-transform:uppercase;
                  letter-spacing:.14em; color:var(--muted);
@@ -92,20 +123,20 @@
   #bonus-buttons { display:contents; }
   button { height:var(--btn-h); padding:0 14px; margin:0;
            min-width:0; border-radius:var(--radius);
-           border:1.5px solid #cfd6de; background:#fff;
+           border:1.5px solid var(--outline); background:var(--surface);
            color:var(--fg); cursor:pointer;
            font:inherit; font-size:.92em; font-weight:700;
            display:inline-flex; align-items:center;
            justify-content:center; text-align:center;
            line-height:1.2; overflow-wrap:anywhere; }
   button.unlock, button.parent { border-color:var(--teal);
-                                 color:var(--teal-dark); }
+                                 color:var(--teal-text); }
   button.primary { background:var(--teal); border-color:var(--teal);
                    color:#fff; }
-  button.danger { border-color:#e5b4ae; color:var(--danger);
-                  background:#fdf3f2; }
+  button.danger { border-color:var(--danger-border);
+                  color:var(--danger-text); background:var(--danger-bg); }
   button.reset, button.guard { color:var(--muted); }
-  button.neutral { border-color:var(--teal); color:var(--teal-dark); }
+  button.neutral { border-color:var(--teal); color:var(--teal-text); }
   /* Unavailable: dimmed evenly, still arrow-focusable (aria-disabled),
      pressing explains why. */
   button[aria-disabled="true"] { opacity:.45; filter:saturate(.4); }
@@ -130,7 +161,7 @@
   input, select, textarea { font:inherit; font-size:.92em;
     height:var(--btn-h); padding:0 14px; margin:6px 0 0;
     width:100%; max-width:100%; min-width:0;
-    border-radius:var(--radius); border:1.5px solid #cfd6de;
+    border-radius:var(--radius); border:1.5px solid var(--outline);
     background:var(--input-bg); color:var(--input-fg); }
   input[type=checkbox] { width:26px; height:26px; vertical-align:-6px;
                          margin:0 8px 0 0; flex:none; }
@@ -177,7 +208,7 @@
 
   /* HA ingress panel / phone: same light system, compact scale. */
   body.compact { --btn-h:46px; --fs:15.5px; --gap:10px; --radius:12px; }
-  body.compact main { max-width:980px; padding:16px 16px 28px; }
+  body.compact main { max-width:1500px; padding:16px 16px 28px; }
   body.compact h1 { font-size:22px; }
   body.compact #panel-brand { font-size:20px; }
   body.compact #panel-app { font-size:16px; }
@@ -189,6 +220,18 @@
     grid-template-columns:repeat(auto-fit,
       minmax(min(158px, 100%), 1fr)); }
   body.compact #msg { min-height:22px; }
+  @media (max-width:980px) {
+    .panel-columns { grid-template-columns:minmax(0, 1fr); }
+  }
+  @media (max-width:760px) {
+    .overview-grid { grid-template-columns:minmax(0, 1fr); }
+    .overview-zone { padding:12px 0; }
+    .overview-zone:first-child { padding-top:0; }
+    .overview-zone:last-child { padding-bottom:0; }
+    .overview-zone + .overview-zone { border-left:none;
+      border-top:1px solid var(--border); }
+    .overview-zone.stat { padding:12px 0; }
+  }
   @media (max-width:640px) {
     main, body.compact main { padding:14px 12px 26px; }
     .card, body.compact .card { padding:18px 16px; border-radius:18px; }
@@ -261,11 +304,12 @@
     border:1px solid rgba(255,255,255,.28); border-radius:28px;
     padding:26px 30px 22px; margin:0; text-align:center;
     box-shadow:0 18px 50px rgba(0,0,0,.35); }
-  body.lock-layout #pin-view h2 { margin:0; font-size:31px; }
+  body.lock-layout #pin-view h2 { margin:0; font-size:31px; color:#fff; }
   #lock-footer { padding:0 4vw 3.2vh; font-size:20px; font-weight:600;
     opacity:.92; text-shadow:0 2px 8px rgba(0,0,0,.5); }
   body.lock-layout #msg { position:fixed; left:4vw; bottom:8vh;
-    z-index:2; font-size:26px; text-shadow:0 2px 8px rgba(0,0,0,.8); }
+    z-index:2; font-size:26px; color:#fff;
+    text-shadow:0 2px 8px rgba(0,0,0,.8); }
   /* Smaller windows (ingress preview, phone): shrink, never scroll. */
   @media (max-width:1100px) {
     #lock-columns { grid-template-columns:minmax(0,1fr) 340px; gap:20px; }
@@ -303,6 +347,141 @@
     #lock-footer { font-size:15px; }
   }
 </style>
+<script>
+"use strict";
+/* Follow the Home Assistant theme inside the ingress iframe.
+   CSS custom properties do NOT cross an iframe boundary: defining
+   --primary-background-color etc. in HA has no effect in here by
+   itself. The ingress page is same-origin with HA, though, so read
+   the classic theme variables from the parent document and map
+   them onto this page's local variables. HA applies the profile
+   theme on its <home-assistant> root element, so check that first,
+   then body, then html. On the TV/LAN page there is no HA parent
+   (window.parent === window) and the light fallback in :root
+   stays. Any failure (cross-origin, no variables) also falls back. */
+(function () {
+  var MAP = [
+    ["--primary-background-color", "--bg"],
+    ["--card-background-color", "--surface"],
+    ["--secondary-background-color", "--surface2"],
+    ["--primary-text-color", "--fg"],
+    ["--secondary-text-color", "--muted"],
+    ["--divider-color", "--border"],
+    ["--primary-color", "--primary"]
+  ];
+  function parentStyles() {
+    if (window.parent === window) return null;
+    var doc = window.parent.document;  // throws if cross-origin
+    var els = [doc.querySelector("home-assistant"), doc.body,
+               doc.documentElement];
+    var styles = [];
+    for (var i = 0; i < els.length; i++)
+      if (els[i]) styles.push(window.parent.getComputedStyle(els[i]));
+    return styles.length ? styles : null;
+  }
+  function rawVar(styles, name) {
+    for (var i = 0; i < styles.length; i++) {
+      var v = styles[i].getPropertyValue(name).trim();
+      if (v) return v;
+    }
+    return "";
+  }
+  /* HA derived variables can be var(--ha-...) references to design
+     tokens that only exist in the parent; substitute them with the
+     parent's own values (recursively, with var() fallbacks) so the
+     copied value resolves in this document too. */
+  function resolve(styles, value, depth) {
+    if (!value || depth > 6 || value.indexOf("var(") < 0) return value;
+    return value.replace(
+      /var\(\s*(--[\w-]+)\s*(?:,([^()]*))?\)/g,
+      function (m, name, fallback) {
+        var inner = rawVar(styles, name);
+        if (inner) return resolve(styles, inner, depth + 1);
+        return fallback ? fallback.trim() : m;
+      });
+  }
+  function luminance(color) {
+    var m = /^#([0-9a-f]{3,8})$/i.exec(color || "");
+    var r, g, b;
+    if (m) {
+      var h = m[1];
+      if (h.length === 3 || h.length === 4)
+        h = h.split("").map(function (c) { return c + c; }).join("");
+      r = parseInt(h.slice(0, 2), 16); g = parseInt(h.slice(2, 4), 16);
+      b = parseInt(h.slice(4, 6), 16);
+    } else if ((m = /^rgba?\(\s*([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)/
+                     .exec(color || ""))) {
+      r = +m[1]; g = +m[2]; b = +m[3];
+    } else return null;
+    return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+  }
+  function applyHaTheme() {
+    try {
+      var styles = parentStyles();
+      if (!styles) return false;
+      var root = document.documentElement;
+      var values = {}, found = 0;
+      for (var i = 0; i < MAP.length; i++) {
+        var v = resolve(styles, rawVar(styles, MAP[i][0]), 0);
+        if (v && v.indexOf("var(") < 0) { values[MAP[i][1]] = v; found++; }
+      }
+      if (!found) return false;
+      for (var local in values) root.style.setProperty(local, values[local]);
+      if (values["--surface2"]) {
+        root.style.setProperty("--input-bg", values["--surface2"]);
+      } else if (values["--surface"]) {
+        root.style.setProperty("--input-bg", values["--surface"]);
+      }
+      if (values["--fg"])
+        root.style.setProperty("--input-fg", values["--fg"]);
+      /* Derived tints from the theme colours themselves. */
+      var mix = function (a, pct, b) {
+        return "color-mix(in srgb, " + a + " " + pct + "%, " + b + ")";
+      };
+      if (values["--fg"] && values["--surface"]) {
+        root.style.setProperty("--pill-bg",
+          mix(values["--fg"], 9, values["--surface"]));
+        root.style.setProperty("--progress-bg",
+          mix(values["--fg"], 14, values["--surface"]));
+        root.style.setProperty("--outline",
+          mix(values["--fg"], 28, values["--surface"]));
+      }
+      /* Dark HA theme: brighten the accent text so outline buttons
+         and messages stay readable; solid teal/red/yellow keep. */
+      var lum = luminance(values["--bg"] || values["--surface"]);
+      var dark = lum !== null && lum < 0.35;
+      root.style.setProperty("--teal-text", dark ? "#5eead4" : "#0b5f58");
+      root.style.setProperty("--danger-text", dark ? "#fda4af" : "#b42318");
+      root.style.setProperty("--danger-bg",
+        dark ? "rgba(244,63,94,.14)" : "#fdf3f2");
+      root.style.setProperty("--danger-border",
+        dark ? "rgba(253,164,175,.55)" : "#e5b4ae");
+      root.style.colorScheme = dark ? "dark" : "light";
+      root.dataset.haTheme = dark ? "dark" : "light";
+      return true;
+    } catch (e) {
+      return false;  // cross-origin or no parent: keep the fallback
+    }
+  }
+  window.__tvGuardApplyHaTheme = applyHaTheme;
+  applyHaTheme();
+  /* HA can switch theme while the panel stays open: re-read when
+     the parent root changes, and periodically as a safety net. */
+  try {
+    if (window.parent !== window && window.MutationObserver) {
+      var doc = window.parent.document;
+      var targets = [doc.querySelector("home-assistant"), doc.body,
+                     doc.documentElement];
+      var observer = new MutationObserver(applyHaTheme);
+      targets.forEach(function (el) {
+        if (el) observer.observe(el, {attributes: true,
+          attributeFilter: ["style", "class"]});
+      });
+    }
+  } catch (e) { /* fallback theme stays */ }
+  setInterval(applyHaTheme, 3000);
+})();
+</script>
 </head>
 <body>
 <main>
@@ -376,31 +555,40 @@
   </section>
 
   <section id="main-view" class="hidden">
-    <div class="card">
-      <h2>Tổng quan</h2>
-      <div class="stat-grid">
-        <div class="stat"><div class="label">Còn trong phiên</div>
+    <div class="card overview-card">
+      <div class="overview-grid">
+        <div class="overview-zone">
+          <h2>Tổng quan</h2>
+          <div class="muted" id="status-detail"></div>
+          <div class="overview-mini">
+            <div class="stat secondary"><div class="label">Đã xem hôm nay</div>
+              <div class="value" id="stat-used">—</div>
+              <div class="sub" id="stat-used-sub"></div></div>
+            <div class="stat secondary"><div class="label">Giờ thưởng</div>
+              <div class="value" id="stat-remaining">—</div>
+              <div class="sub">phút cộng thêm</div></div>
+          </div>
+        </div>
+        <div class="overview-zone stat"><div class="label">Còn trong phiên</div>
           <div class="value" id="stat-session">—</div>
           <div class="sub" id="stat-session-sub"></div>
           <div class="progress"><div id="bar-session"></div></div></div>
-        <div class="stat"><div class="label">Còn hôm nay</div>
+        <div class="overview-zone stat"><div class="label">Còn hôm nay</div>
           <div class="value" id="stat-day">—</div>
           <div class="sub" id="stat-day-sub"></div>
           <div class="progress"><div id="bar-day"></div></div></div>
-        <div class="stat secondary"><div class="label">Đã xem hôm nay</div>
-          <div class="value" id="stat-used">—</div>
-          <div class="sub" id="stat-used-sub"></div></div>
-        <div class="stat secondary"><div class="label">Giờ thưởng</div>
-          <div class="value" id="stat-remaining">—</div>
-          <div class="sub">phút cộng thêm</div></div>
       </div>
-      <div class="muted" id="status-detail"></div>
+    </div>
+
+    <div class="panel-columns">
+      <div class="card">
+        <h2>Điều khiển</h2>
       <div class="group-label">Thưởng thêm giờ</div>
       <div class="action-grid">
         <button id="btn-unlock" class="unlock primary hidden">Mở khóa</button>
         <span id="bonus-buttons"></span>
       </div>
-      <div class="group-label">Điều khiển</div>
+      <div class="group-label">Chế độ xem</div>
       <div class="action-grid">
         <button id="btn-parent" class="parent">Xem 2 giờ</button>
         <button id="btn-parent-off" class="parent">Tắt xem 2 giờ</button>
@@ -412,41 +600,7 @@
         <button id="btn-reset-bonus" class="reset">Đặt lại giờ thưởng</button>
         <button id="btn-reset-day" class="reset">Đặt lại bộ đếm hôm nay</button>
       </div>
-    </div>
-
-    <div class="card hidden" id="ssap-card">
-      <h2>Tự động kích hoạt nhập PIN (SSAP)</h2>
-      <p class="muted" id="ssap-status">Đang tải…</p>
-      <div class="action-grid">
-        <button id="btn-ssap-pair" class="primary">Ghép nối TV</button>
-        <button id="btn-ssap-test" class="guard">Gửi click thử</button>
       </div>
-    </div>
-
-    <div class="card hidden" id="bg-card">
-      <h2>Ảnh nền màn hình khóa</h2>
-      <p class="muted" id="bg-status">Đang tải…</p>
-      <img id="bg-thumb" class="hidden" alt="Ảnh nền khóa hiện tại">
-      <label>Chọn ảnh JPG/PNG/WebP (tối đa 8MB, nên dùng ảnh ngang 16:9)
-        <input type="file" id="bg-file" accept="image/jpeg,image/png,image/webp"></label>
-      <p class="muted">EXIF/metadata (GPS, thời gian, model máy…) được
-        xoá tự động khi tải lên. Ảnh dọc chụp bằng điện thoại có thể mất
-        cờ xoay EXIF nên hãy xoay đúng chiều trước khi tải.</p>
-      <div class="action-grid">
-        <button id="btn-bg-upload" class="primary">Tải ảnh lên</button>
-        <button id="btn-bg-delete" class="reset">Xóa, về nền mặc định</button>
-      </div>
-    </div>
-
-    <div class="card" id="pin-setup">
-      <h2 id="pin-setup-title">Đặt mã PIN</h2>
-      <label id="pin-current-label">PIN hiện tại
-        <input type="password" id="pin-current" inputmode="numeric"></label>
-      <label>PIN mới (4–8 chữ số)
-        <input type="password" id="pin-new" inputmode="numeric"></label>
-      <div class="form-actions"><button id="btn-set-pin" class="primary">Lưu PIN</button></div>
-    </div>
-
     <div class="card">
       <h2>Cài đặt</h2>
       <div class="form-grid">
@@ -484,6 +638,42 @@
         <button id="btn-save-settings" class="primary">Lưu cài đặt</button>
         <button id="btn-reset-usage" class="reset">Đặt lại bộ đếm hôm nay</button>
       </div>
+    </div>
+    </div>
+
+    <div class="aux-grid">
+    <div class="card hidden" id="ssap-card">
+      <h2>Tự động kích hoạt nhập PIN (SSAP)</h2>
+      <p class="muted" id="ssap-status">Đang tải…</p>
+      <div class="action-grid">
+        <button id="btn-ssap-pair" class="primary">Ghép nối TV</button>
+        <button id="btn-ssap-test" class="guard">Gửi click thử</button>
+      </div>
+    </div>
+
+    <div class="card hidden" id="bg-card">
+      <h2>Ảnh nền màn hình khóa</h2>
+      <p class="muted" id="bg-status">Đang tải…</p>
+      <img id="bg-thumb" class="hidden" alt="Ảnh nền khóa hiện tại">
+      <label>Chọn ảnh JPG/PNG/WebP (tối đa 8MB, nên dùng ảnh ngang 16:9)
+        <input type="file" id="bg-file" accept="image/jpeg,image/png,image/webp"></label>
+      <p class="muted">EXIF/metadata (GPS, thời gian, model máy…) được
+        xoá tự động khi tải lên. Ảnh dọc chụp bằng điện thoại có thể mất
+        cờ xoay EXIF nên hãy xoay đúng chiều trước khi tải.</p>
+      <div class="action-grid">
+        <button id="btn-bg-upload" class="primary">Tải ảnh lên</button>
+        <button id="btn-bg-delete" class="reset">Xóa, về nền mặc định</button>
+      </div>
+    </div>
+
+    <div class="card" id="pin-setup">
+      <h2 id="pin-setup-title">Đặt mã PIN</h2>
+      <label id="pin-current-label">PIN hiện tại
+        <input type="password" id="pin-current" inputmode="numeric"></label>
+      <label>PIN mới (4–8 chữ số)
+        <input type="password" id="pin-new" inputmode="numeric"></label>
+      <div class="form-actions"><button id="btn-set-pin" class="primary">Lưu PIN</button></div>
+    </div>
     </div>
   </section>
 </main>

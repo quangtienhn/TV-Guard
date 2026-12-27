@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.7.1
+
+- **Panel trong HA theo theme Home Assistant**: nền không còn tô cứng.
+  Biến CSS của HA không tự xuyên qua iframe ingress, nên panel đọc
+  `--primary-background-color`, `--card-background-color`,
+  `--secondary-background-color`, `--primary-text-color`,
+  `--secondary-text-color`, `--divider-color`, `--primary-color` từ
+  trang HA cha cùng origin (phần tử `home-assistant`, rồi `body`,
+  `html`; giá trị dạng `var(--ha-…)` được giải về giá trị thật của
+  trang cha) và đổi theo khi HA đổi theme. Theme tối của HA thì panel
+  tối theo, chữ/nút outline vẫn đọc rõ; teal/đỏ/vàng focus giữ làm
+  điểm nhấn. Trang sau PIN trên TV không có HA cha nên giữ nền sáng
+  nhẹ 0.7.0 làm dự phòng.
+- **Phân vùng lại bảng điều khiển**: thẻ tổng quan ngang ba vùng
+  (trạng thái + đã xem/thưởng | Còn trong phiên | Còn hôm nay, vạch
+  ngăn dọc) trên màn rộng, xếp dọc trên điện thoại; hàng dưới hai cột
+  **Điều khiển** (thưởng + chế độ xem + đặt lại) | **Cài đặt**; thẻ
+  SSAP/Ảnh nền/PIN ở hàng dưới. Điện thoại một cột, không tràn ngang.
+- **Chỉ giao diện**: mọi chức năng, logic, API và nhãn đã chốt giữ
+  nguyên; màn hình khóa giữ nguyên phong cách xanh 0.5.0.
+- **Chưa kiểm chứng trên HA/TV thật**: theme thật của HA (sáng/tối/tùy
+  chỉnh) trong iframe ingress, bố cục hai cột trên webOS.
+
 ## 0.7.0
 
 - **Thiết kế lại bảng điều khiển sáng nhẹ** theo mẫu phụ huynh gửi
