@@ -1468,3 +1468,162 @@ class TestCustomLockBackground(unittest.TestCase):
         self.assertIn("probe.onerror", self.ui)  # fallback to SVG
         self.assertIn("body.locked.custom-bg::before", self.ui)
         self.assertIn("data.lock_message || lockText", self.ui)
+
+
+class TestStripBgMetadata(unittest.TestCase):
+    """v0.4.2: EXIF/metadata stripped on upload, image data intact,
+    broken files rejected instead of stored with metadata."""
+
+    SECRET = b"SECRET-GPS-10.762622-106.660172"
+
+    # -- builders ----------------------------------------------------
+    @staticmethod
+    def jpeg_seg(marker, payload):
+        return b"\xff" + bytes([marker]) + \
+            (len(payload) + 2).to_bytes(2, "big") + payload
+
+    def jpeg(self, extra=b"", scan=b"\x11\x22\xff\x00\x33\xff\xd0\x44",
+             tail=b""):
+        return (b"\xff\xd8"
+                + self.jpeg_seg(0xE0, b"JFIF\x00\x01\x01")
+                + extra
+                + self.jpeg_seg(0xDB, b"\x00" + b"\x10" * 64)      # DQT
+                + self.jpeg_seg(0xC0, b"\x08\x00\x10\x00\x10\x01"
+                                b"\x01\x11\x00")                    # SOF0
+                + self.jpeg_seg(0xC4, b"\x00" + b"\x00" * 16)      # DHT
+                + self.jpeg_seg(0xDA, b"\x01\x01\x00\x00\x3f\x00")  # SOS
+                + scan + b"\xff\xd9" + tail)
+
+    @staticmethod
+    def png_chunk(ctype, payload):
+        import binascii
+        return (len(payload).to_bytes(4, "big") + ctype + payload
+                + (binascii.crc32(ctype + payload) & 0xFFFFFFFF)
+                .to_bytes(4, "big"))
+
+    def png(self, extra=b"", tail=b""):
+        ihdr = self.png_chunk(b"IHDR", b"\x00\x00\x00\x01\x00\x00\x00\x01"
+                              b"\x08\x02\x00\x00\x00")
+        idat = self.png_chunk(b"IDAT", b"\x78\x9c\x63\x00\x01\x00\x00"
+                              b"\x05\x00\x01")
+        return b"\x89PNG\r\n\x1a\n" + ihdr + extra + idat + \
+            self.png_chunk(b"IEND", b"") + tail
+
+    @staticmethod
+    def webp_chunk(fourcc, payload):
+        return fourcc + len(payload).to_bytes(4, "little") + payload + \
+            (b"\x00" if len(payload) & 1 else b"")
+
+    def webp(self, chunks):
+        body = b"WEBP" + b"".join(chunks)
+        return b"RIFF" + len(body).to_bytes(4, "little") + body
+
+    # -- JPEG ---------------------------------------------------------
+    def test_jpeg_metadata_segments_dropped_scan_intact(self):
+        extra = (self.jpeg_seg(0xE1, b"Exif\x00\x00" + self.SECRET)
+                 + self.jpeg_seg(0xE1, b"http://ns.adobe.com/xap/1.0/\x00"
+                                 + self.SECRET)
+                 + self.jpeg_seg(0xEC, self.SECRET)
+                 + self.jpeg_seg(0xED, b"Photoshop 3.0\x00" + self.SECRET)
+                 + self.jpeg_seg(0xFE, self.SECRET))
+        out = guard.strip_lock_bg_metadata(
+            self.jpeg(extra, tail=self.SECRET), "jpg")
+        self.assertNotIn(self.SECRET, out)
+        self.assertNotIn(b"Exif", out)
+        self.assertIn(b"JFIF", out)                       # APP0 kept
+        self.assertIn(b"\x11\x22\xff\x00\x33\xff\xd0\x44", out)  # scan
+        self.assertTrue(out.endswith(b"\xff\xd9"))        # tail dropped
+        self.assertEqual(guard.strip_lock_bg_metadata(out, "jpg"), out)
+
+    def test_jpeg_without_metadata_unchanged(self):
+        img = self.jpeg()
+        self.assertEqual(guard.strip_lock_bg_metadata(img, "jpg"), img)
+
+    def test_jpeg_progressive_multi_scan_kept(self):
+        scan1 = b"\xaa\xbb\xff\x00\xcc"
+        dht = self.jpeg_seg(0xC4, b"\x10" + b"\x00" * 16)
+        sos2 = self.jpeg_seg(0xDA, b"\x01\x01\x00\x00\x3f\x00")
+        scan2 = b"\xdd\xee\xff\xd3\xff"
+        img = self.jpeg(scan=scan1)[:-2] + dht + sos2 + scan2 + b"\xff\xd9"
+        out = guard.strip_lock_bg_metadata(img, "jpg")
+        self.assertEqual(out, img)
+
+    def test_jpeg_broken_rejected(self):
+        good = self.jpeg(self.jpeg_seg(0xE1, b"Exif\x00\x00" + self.SECRET))
+        for bad in (good[:10],                       # truncated segment
+                    good[:-2],                       # no EOI
+                    b"\xff\xd8\xff\xe1\x00\x08Exif",  # overrun
+                    b"\xff\xd8hello\xff\xd9"):       # garbage markers
+            with self.assertRaises(ValueError):
+                guard.strip_lock_bg_metadata(bad, "jpg")
+
+    # -- PNG ----------------------------------------------------------
+    def test_png_metadata_chunks_dropped(self):
+        extra = (self.png_chunk(b"eXIf", self.SECRET)
+                 + self.png_chunk(b"tEXt", b"GPS\x00" + self.SECRET)
+                 + self.png_chunk(b"iTXt", b"XML\x00" + self.SECRET)
+                 + self.png_chunk(b"zTXt", b"GPS\x00\x00" + self.SECRET)
+                 + self.png_chunk(b"tIME", b"\x07\xea\x0c\x1b\x00\x00\x00")
+                 + self.png_chunk(b"gAMA", b"\x00\x01\x86\xa0")
+                 + self.png_chunk(b"iCCP", b"icc\x00\x00" + b"\x78\x9c"))
+        out = guard.strip_lock_bg_metadata(
+            self.png(extra, tail=self.SECRET), "png")
+        self.assertNotIn(self.SECRET, out)
+        for kept in (b"IHDR", b"gAMA", b"iCCP", b"IDAT", b"IEND"):
+            self.assertIn(kept, out)
+        self.assertEqual(guard.strip_lock_bg_metadata(out, "png"), out)
+
+    def test_png_without_metadata_unchanged(self):
+        img = self.png()
+        self.assertEqual(guard.strip_lock_bg_metadata(img, "png"), img)
+
+    def test_png_broken_rejected(self):
+        good = self.png(self.png_chunk(b"tEXt", b"GPS\x00" + self.SECRET))
+        bad_crc = bytearray(good)
+        bad_crc[-1] ^= 0xFF
+        for bad in (good[:20], bytes(bad_crc),
+                    b"\x89PNG\r\n\x1a\n" + self.png_chunk(b"IEND", b"")):
+            with self.assertRaises(ValueError):
+                guard.strip_lock_bg_metadata(bad, "png")
+
+    # -- WebP ---------------------------------------------------------
+    def test_webp_metadata_chunks_and_flags_dropped(self):
+        vp8x = self.webp_chunk(b"VP8X", bytes([0x3C]) + b"\x00" * 9)
+        iccp = self.webp_chunk(b"ICCP", b"profile")
+        vp8 = self.webp_chunk(b"VP8 ", b"\x00" * 10)
+        exif = self.webp_chunk(b"EXIF", self.SECRET)
+        xmp = self.webp_chunk(b"XMP ", b"<x:xmpmeta>" + self.SECRET)
+        out = guard.strip_lock_bg_metadata(
+            self.webp([vp8x, iccp, vp8, exif, xmp]), "webp")
+        self.assertNotIn(self.SECRET, out)
+        self.assertNotIn(b"EXIF", out)
+        self.assertNotIn(b"XMP ", out)
+        self.assertIn(b"ICCP", out)
+        # VP8X flags: ICC (0x20) + Alpha (0x10) kept, EXIF/XMP cleared
+        self.assertEqual(out[20], 0x30)
+        self.assertEqual(int.from_bytes(out[4:8], "little"), len(out) - 8)
+        self.assertEqual(guard.strip_lock_bg_metadata(out, "webp"), out)
+
+    def test_webp_without_metadata_unchanged(self):
+        img = self.webp([self.webp_chunk(b"VP8L", b"\x2f" + b"\x00" * 4)])
+        self.assertEqual(guard.strip_lock_bg_metadata(img, "webp"), img)
+
+    def test_webp_broken_rejected(self):
+        good = self.webp([self.webp_chunk(b"VP8 ", b"\x00" * 10),
+                          self.webp_chunk(b"EXIF", self.SECRET)])
+        for bad in (good[:-3],                                   # truncated
+                    self.webp([self.webp_chunk(b"EXIF", self.SECRET)]),
+                    b"RIFF\xff\xff\xff\x7fWEBP"):                # size lie
+            with self.assertRaises(ValueError):
+                guard.strip_lock_bg_metadata(bad, "webp")
+
+    # -- wiring -------------------------------------------------------
+    def test_server_strips_before_saving_and_ui_notes_it(self):
+        root = Path(__file__).resolve().parents[1]
+        server = (root / "app" / "server.py").read_text(encoding="utf-8")
+        ui = (root / "app" / "ui.html").read_text(encoding="utf-8")
+        self.assertIn("guard.strip_lock_bg_metadata(data, ext)", server)
+        self.assertIn("Ảnh hỏng cấu trúc", server)
+        self.assertIn("EXIF/metadata (GPS, thời gian, model máy…) được",
+                      ui)
+        self.assertIn("xoá tự động khi tải lên", ui)

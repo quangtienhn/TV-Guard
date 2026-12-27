@@ -62,6 +62,16 @@ thẻ PIN ở dưới như cũ. **Xóa, về nền mặc định** quay lại n�
 lời nhắn vẽ sẵn. Chỉ panel HA (ingress) tải/xóa được ảnh; trang TV
 chỉ đọc ảnh. Ảnh hỏng/thiếu thì trang khóa tự quay về nền mặc định.
 
+Từ 0.4.2, **EXIF/metadata được xoá tự động khi tải lên** trước khi
+lưu (JPEG: APP1/APP12/APP13/COM; PNG: eXIf/tEXt/iTXt/zTXt/tIME;
+WebP: chunk EXIF/XMP + cờ VP8X), vì ảnh nền được phục vụ trong LAN
+không cần đăng nhập để trang TV đọc — toạ độ GPS/thời gian/model máy
+trong ảnh chụp điện thoại không nên nằm trong file đó. Chỉ cắt
+segment/chunk, không re-encode nên chất lượng ảnh giữ nguyên; ảnh
+hỏng cấu trúc bị từ chối tải lên. Ảnh dọc chụp bằng điện thoại có
+thể mất cờ xoay EXIF và hiện ngang trên TV — xoay đúng chiều trước
+khi tải.
+
 ## PIN
 
 - Đặt lần đầu trong panel TV Guard của HA (ingress, đã đăng nhập HA).
