@@ -145,8 +145,10 @@ class Engine:
         self._webostv("system.notifications/createToast", {"message": message})
 
     def lock_url(self) -> str:
-        host = (self.options.get("ha_lan_host") or "").strip()
-        return f"http://{host}:{self.host_port}/lock" if host else ""
+        # Cache-busted per launch: the TV browser must never show a stale
+        # cached lock page.
+        return guard.build_lock_url(
+            self.options.get("ha_lan_host"), self.host_port, time.time())
 
     def show_lock_page(self):
         url = self.lock_url()
@@ -320,9 +322,17 @@ class Handler(BaseHTTPRequestHandler):
             return {}
 
     def do_GET(self):
-        if self.path in ("/", "/lock", "/index.html"):
+        # Ignore the query string: the lock URL is cache-busted per launch
+        # (/lock?v=...&t=...) and must still route to the lock page.
+        path = self.path.split("?", 1)[0]
+        if path in ("/", "/lock", "/index.html"):
             self._send(200, UI_HTML.encode(), "text/html; charset=utf-8")
-        elif self.path == "/api/status":
+        elif path == "/lock-bg.svg":
+            with STORE.lock:
+                svg = guard.render_lock_svg(
+                    STORE.settings, STORE.state["lock_reason"])
+            self._send(200, svg.encode(), "image/svg+xml; charset=utf-8")
+        elif path == "/api/status":
             self._json(200, status_payload(self))
         else:
             self._json(404, {"error": "not found"})
@@ -383,6 +393,7 @@ class Handler(BaseHTTPRequestHandler):
                 for key in guard.DEFAULT_SETTINGS:
                     if key in incoming:
                         s[key] = incoming[key]
+                s["lock_message"] = str(s.get("lock_message") or "")[:200]
             elif action == "set_pin":
                 new_pin = str(body.get("new_pin", ""))
                 if not (new_pin.isdigit() and 4 <= len(new_pin) <= 8):

@@ -31,9 +31,15 @@ khóa nếu trẻ chuyển sang app khác. Trạng thái lưu trong `/data/state
 ## Cài đặt trong giao diện
 
 Hạn mức ngày thường/cuối tuần (phút), bật/tắt giờ ngủ + khung giờ,
-danh sách app loại trừ (theo `app_id`, vd `com.webos.app.browser`) và
-nguồn loại trừ (vd `HDMI 2`). Xem `app_id` thật của từng app ở
+danh sách app loại trừ (theo `app_id`, vd `com.webos.app.browser`),
+nguồn loại trừ (vd `HDMI 2`) và **lời nhắn trên màn hình khóa** (vẽ vào
+ảnh nền trang khóa; để trống dùng mặc định theo lý do khóa: hết giờ /
+giờ ngủ / khóa thủ công). Xem `app_id` thật của từng app ở
 `sensor.tv_guard_current_app` khi đang mở app đó.
+
+Trang khóa mở trên trình duyệt sẵn của TV, không cần cài app lên TV.
+URL trang khóa có cache-bust mỗi lần launch để TV không hiện trang cũ
+bị cache; bàn phím PIN nằm giữa màn hình, nhập bằng phím số remote.
 
 ## Lưu ý
 

@@ -273,6 +273,82 @@ class TestUiRelativeApiPaths(unittest.TestCase):
         self.assertIn("khóa thủ công", self.ui)
         self.assertIn("Bố mẹ đã khóa TV rồi con!", self.ui)
 
+    def test_compact_panel_only_under_ingress(self):
+        # HA panel gets compact type; TV page keeps large type.
+        self.assertIn('classList.toggle("compact", !!data.ingress)', self.ui)
+        self.assertIn("body.compact { font-size:15px; }", self.ui)
+
+    def test_lock_screen_fits_one_screen_with_bg_image(self):
+        self.assertIn('url("lock-bg.svg?r=${bgKey}&t=${Date.now()}")', self.ui)
+        self.assertIn("body.locked { background-size:cover;", self.ui)
+        self.assertIn("height:100vh; overflow:hidden;", self.ui)
+        # Message lives in the image, not duplicated as HTML text.
+        self.assertIn("body.locked #lock-message { display:none; }", self.ui)
+
+    def test_lock_message_setting_in_form(self):
+        self.assertIn('id="set-lock-message"', self.ui)
+        self.assertIn('lock_message: $("set-lock-message").value.trim()', self.ui)
+        self.assertIn(
+            '$("set-lock-message").value = data.settings.lock_message || "";',
+            self.ui)
+
+
+class TestLockScreen(unittest.TestCase):
+    def test_default_message_per_reason(self):
+        s, _ = fresh()
+        self.assertIn("hết giờ", guard.lock_message_text(s, "quota"))
+        self.assertIn("đi ngủ", guard.lock_message_text(s, "sleep"))
+        self.assertIn("khóa TV", guard.lock_message_text(s, "manual"))
+        # Unknown/empty reason falls back to quota text.
+        self.assertEqual(guard.lock_message_text(s, ""),
+                         guard.lock_message_text(s, "quota"))
+
+    def test_custom_message_wins(self):
+        s, _ = fresh()
+        s["lock_message"] = "Nghỉ mắt đi con, mai xem tiếp!"
+        self.assertEqual(guard.lock_message_text(s, "sleep"),
+                         "Nghỉ mắt đi con, mai xem tiếp!")
+        s["lock_message"] = "   "
+        self.assertIn("đi ngủ", guard.lock_message_text(s, "sleep"))
+
+    def test_lock_message_in_default_settings(self):
+        self.assertEqual(guard.DEFAULT_SETTINGS["lock_message"], "")
+
+    def test_svg_contains_message_per_reason(self):
+        s, _ = fresh()
+        for reason in ("quota", "sleep", "manual"):
+            svg = guard.render_lock_svg(s, reason)
+            self.assertIn('viewBox="0 0 1920 1080"', svg)
+            self.assertIn(guard.LOCK_MESSAGES[reason].split()[0], svg)
+
+    def test_svg_escapes_custom_message(self):
+        s, _ = fresh()
+        s["lock_message"] = '<script>alert("x")</script> & <b>hi</b>'
+        svg = guard.render_lock_svg(s, "quota")
+        self.assertNotIn("<script>", svg)
+        self.assertNotIn("<b>hi</b>", svg)
+        self.assertIn("&lt;script&gt;", svg)
+        self.assertIn("&amp;", svg)
+
+    def test_svg_wraps_long_message(self):
+        s, _ = fresh()
+        s["lock_message"] = ("Hôm nay con đã xem đủ rồi, tắt TV đi học bài "
+                             "rồi mai bố cho xem tiếp nhé con yêu")
+        svg = guard.render_lock_svg(s, "quota")
+        self.assertGreaterEqual(svg.count("<tspan"), 2)
+        self.assertLessEqual(svg.count("<tspan"), 3)
+
+    def test_lock_url_cache_busted(self):
+        url = guard.build_lock_url("192.168.1.105", 8766, 1_700_000_000)
+        self.assertEqual(
+            url,
+            f"http://192.168.1.105:8766/lock?v={guard.VERSION}&t=1700000000")
+        # Different launch time -> different URL (no stale cached page).
+        self.assertNotEqual(
+            url, guard.build_lock_url("192.168.1.105", 8766, 1_700_000_005))
+        self.assertEqual(guard.build_lock_url("", 8766, 0), "")
+        self.assertEqual(guard.build_lock_url("  ", 8766, 0), "")
+
 
 if __name__ == "__main__":
     unittest.main()

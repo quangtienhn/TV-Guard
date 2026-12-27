@@ -10,7 +10,7 @@ Chỉnh được **cả từ TV lẫn từ Home Assistant**, có **mã PIN** ch�
 > parents adjust settings from the TV (PIN-protected, verified server-side)
 > or from Home Assistant. No cloud, Python stdlib only.
 
-## Tính năng (v0.1.3)
+## Tính năng (v0.1.4)
 
 - Đếm phút xem theo app đang mở trên TV (qua entity `webostv` trong HA),
   loại trừ được app/cổng HDMI (vd trình duyệt, HDMI cắm TVBox).
@@ -18,7 +18,9 @@ Chỉnh được **cả từ TV lẫn từ Home Assistant**, có **mã PIN** ch�
   tự reset lúc 00:00 (giờ Asia/Saigon).
 - Nhắc trên TV khi còn **10 phút** và **2 phút** (toast).
 - Hết giờ / tới giờ ngủ / bấm **Khóa ngay**: TV tự mở **trang khóa đỏ toàn
-  màn hình** kèm bàn phím PIN, tắt tiếng; trẻ thoát sang app khác sẽ bị
+  màn hình** — ảnh nền có lời nhắn vẽ sẵn (tự đặt được trong cài đặt, trống
+  thì theo lý do khóa), bàn phím PIN giữa màn hình, tắt tiếng; trẻ thoát
+  sang app khác sẽ bị
   **kéo về trang khóa** (watchdog enforce mọi trạng thái khóa; khóa thủ công
   kéo về cả từ app loại trừ). Thoát khóa xem tiếp vẫn **tính vào hạn mức**.
 - **Thưởng +15 phút**, **chế độ bố mẹ xem 2 giờ** (không tính giờ, không khóa),
