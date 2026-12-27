@@ -9,6 +9,11 @@
   `ev.key`, keyCode hàng số 48-57 và numpad 96-105; Backspace/phím Back
   webOS (461) xóa số cuối. Bàn phím số trên màn hình khóa ẩn mặc định
   (tránh lộ PIN khi bấm), còn nút nhỏ "Hiện bàn phím" dự phòng.
+- Sửa session trình duyệt TV bỏ qua PIN ở lần khóa sau: mỗi đợt khóa mới
+  (hết giờ/giờ ngủ/khóa tay, kể cả khi trẻ thoát khóa) hủy mọi session
+  phía LAN, trang khóa luôn đòi PIN tươi bất kể cookie đã lưu. Session
+  rút xuống 5 phút idle và việc trang tự refresh trạng thái không còn
+  gia hạn session vô hạn. Panel HA (ingress) không bị ảnh hưởng.
 - Thưởng +15 phút, chế độ bố mẹ và mở khóa thủ công khi đang khóa: tắt
   mute và tự chuyển TV về app/cổng HDMI đang xem trước khi khóa. Thưởng
   khi không khóa không giật màn hình. Nhập PIN đúng trên TV vẫn vào trang

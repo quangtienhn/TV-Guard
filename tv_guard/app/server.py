@@ -208,8 +208,12 @@ class Engine:
             elif action == "warn2":
                 self.toast("Còn 2 phút nữa là hết giờ xem TV!")
             elif action == "lock":
+                # New lock episode: the TV browser's saved session must
+                # not skip the PIN this time.
+                SESSIONS.revoke_all()
                 self.show_lock_page()
             elif action == "enforce_lock":
+                SESSIONS.revoke_all()
                 if now_mono - self._last_enforce >= POLL_SECONDS:
                     self._last_enforce = now_mono
                     self.show_lock_page()
@@ -272,8 +276,12 @@ def session_token(handler: BaseHTTPRequestHandler) -> str | None:
     return None
 
 
-def is_authed(handler: BaseHTTPRequestHandler) -> bool:
-    return is_ingress(handler) or SESSIONS.valid(session_token(handler))
+def is_authed(handler: BaseHTTPRequestHandler, touch: bool = False) -> bool:
+    # Status polls (every 5s from the open page) must NOT touch the
+    # session, or it would never idle-expire while the browser tab
+    # sits in the background. Only real actions renew it.
+    return is_ingress(handler) or SESSIONS.valid(
+        session_token(handler), touch=touch)
 
 
 def has_api_secret(handler: BaseHTTPRequestHandler) -> bool:
@@ -384,7 +392,7 @@ class Handler(BaseHTTPRequestHandler):
         body = self._body_json()
         action = body.get("action", "")
         ingress = is_ingress(self)
-        if not (is_authed(self) or has_api_secret(self)):
+        if not (is_authed(self, touch=True) or has_api_secret(self)):
             return self._json(401, {"ok": False, "error": "unauthorized"})
         now = datetime.now(TZ)
         return_state = None
@@ -441,6 +449,7 @@ class Handler(BaseHTTPRequestHandler):
                 return_state = dict(st)
             STORE.save()
         if action == "lock":
+            SESSIONS.revoke_all()
             ENGINE.show_lock_page()
         if return_state is not None:
             ENGINE.return_to_last_app(return_state)

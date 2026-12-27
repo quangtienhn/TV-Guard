@@ -338,7 +338,7 @@ def build_lock_url(host: str, port: int, now_epoch: float) -> str:
 
 PIN_MAX_ATTEMPTS = 3
 PIN_LOCKOUT_SECONDS = 300
-SESSION_IDLE_SECONDS = 600
+SESSION_IDLE_SECONDS = 300
 
 
 def hash_pin(pin: str, salt_hex: str | None = None) -> dict:
@@ -398,3 +398,9 @@ class Sessions:
 
     def revoke(self, token: str | None) -> None:
         self._tokens.pop(token or "", None)
+
+    def revoke_all(self) -> None:
+        """Kill every LAN session. Called when a new lock starts so the
+        TV browser's saved cookie can never skip the PIN on the next
+        lock; a fresh PIN entry is required every lock episode."""
+        self._tokens.clear()

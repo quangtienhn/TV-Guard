@@ -452,3 +452,31 @@ class TestRemotePinEntry(unittest.TestCase):
         self.assertIn('"is_volume_muted": False', self.server)
         self.assertIn('action in ("bonus15", "parent2h", "unlock")', self.server)
         self.assertIn("was_locked and not st.get(\"locked\")", self.server)
+
+
+class TestSessionRevokedOnLock(unittest.TestCase):
+    def test_revoke_all_kills_every_session(self):
+        sessions = guard.Sessions()
+        t1 = sessions.create(1000.0)
+        t2 = sessions.create(1000.0)
+        self.assertTrue(sessions.valid(t1, 1001.0))
+        sessions.revoke_all()
+        self.assertFalse(sessions.valid(t1, 1002.0))
+        self.assertFalse(sessions.valid(t2, 1002.0))
+
+    def test_idle_expiry_without_touch(self):
+        # Status polls check with touch=False, so an open background tab
+        # cannot keep the session alive forever.
+        sessions = guard.Sessions(idle_seconds=300)
+        token = sessions.create(1000.0)
+        self.assertTrue(sessions.valid(token, 1200.0, touch=False))
+        self.assertFalse(sessions.valid(token, 1301.0, touch=False))
+
+    def test_lock_paths_revoke_sessions_in_server(self):
+        root = Path(__file__).resolve().parents[2]
+        server = (root / "tv_guard" / "app" / "server.py").read_text(
+            encoding="utf-8")
+        # New lock (tick), escape enforcement and manual lock all revoke.
+        self.assertGreaterEqual(server.count("SESSIONS.revoke_all()"), 3)
+        self.assertIn("def is_authed(handler: BaseHTTPRequestHandler, "
+                      "touch: bool = False)", server)

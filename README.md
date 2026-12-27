@@ -35,7 +35,7 @@ Chỉnh được **cả từ TV lẫn từ Home Assistant**, có **mã PIN** ch�
 ## Bảo mật — đọc trước khi cài
 
 - PIN lưu dạng **hash PBKDF2-SHA256 + salt** trong `/data`, không lưu PIN gốc,
-  kiểm tra phía server. Sai PIN 3 lần bị khóa nhập 5 phút.
+  kiểm tra phía server. Sai PIN 3 lần bị khóa nhập 5 phút. Mỗi đợt khóa mới hủy session trình duyệt TV, luôn phải nhập PIN lại.
 - Panel trong HA (ingress) đã qua đăng nhập HA nên không hỏi PIN. Trang trên TV
   qua cổng LAN **bắt buộc nhập PIN** mới vào được cài đặt.
 - ⚠️ **Cổng 8765 chỉ dùng trong mạng LAN nhà. Tuyệt đối không mở (port-forward)
