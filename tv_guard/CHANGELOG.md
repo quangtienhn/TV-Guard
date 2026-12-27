@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.2.0
+
+- **PIN một click, không cần ngắm nút**: fullMode (0.1.9) cũng không
+  giải quyết được — đủ bằng chứng trên TV thật qua 0.1.5–0.1.9 rằng
+  trình duyệt webOS không đưa phím remote nào (số, mũi tên, OK) cho
+  trang trước cú click chuột đầu tiên, mọi trick phía trang (autofocus,
+  any-key, fullMode) đều hỏng. Không thử trick trang nữa; giảm thao tác
+  xuống tối thiểu: bàn phím số **hiện sẵn** trên màn hình khóa (bỏ nút
+  "Hiện bàn phím"), **click chuột bay bất cứ đâu** trên màn hình cũng
+  kích hoạt nhập PIN rồi bấm phím số remote. Handler click-anywhere cũ
+  hỏng vì chỉ nghe `click` bubble, loại trừ click trúng
+  BUTTON/INPUT/SELECT, không hiện bàn phím ẩn và không `preventDefault`
+  nên focus bị trả về `<body>`; nay nghe capture-phase
+  `pointerdown`/`mousedown`/`click` toàn trang + `preventDefault`.
+  **Giới hạn:** một click chuột bay là tối thiểu của trình duyệt này.
+  Bỏ hẳn click thì cần app cài trên TV, hoặc add-on tự gửi click qua
+  SSAP pointer socket — ghi nhận hai phương án, chưa làm.
+- **Nút đồng bộ nền đặc, chọn được bằng mũi tên**: Đặt lại giờ thưởng /
+  Đặt lại bộ đếm hôm nay (cam hổ phách), Bố mẹ / Tắt chế độ bố mẹ (tím),
+  Tắt/Bật Guard (xám đậm) — phân biệt cụm bằng màu như thưởng (xanh
+  dương), mở khóa (xanh lá), khóa (đỏ). Trạng thái chưa dùng được dùng
+  `aria-disabled` + mờ nhẹ thay vì `disabled` thật, nên mũi tên vẫn
+  chọn vào được và bấm vào sẽ báo lý do ngắn thay vì im lặng.
+- **Điều hướng mũi tên không cuộn tròn**: tới cuối hàng/hàng cuối thì
+  dừng, bấm tiếp đứng yên; ngược lên đầu cũng dừng. Bỏ wrap-around.
+
 ## 0.1.9
 
 - **Launch fullMode (giả thuyết đang kiểm chứng)**: any-key vẫn hỏng
