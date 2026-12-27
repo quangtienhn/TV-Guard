@@ -11,7 +11,7 @@ import secrets
 import time
 from datetime import date, datetime, timedelta
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 
 DEFAULT_SETTINGS = {
     "enabled": True,
@@ -29,6 +29,36 @@ DEFAULT_SETTINGS = {
 }
 
 TV_OFF_STATES = {"off", "unavailable", "unknown", "standby", ""}
+
+
+def resolve_host_port(option_port, supervisor_payload, container_port=8765):
+    """Host port the TV must use to reach the lock page.
+
+    The container/ingress port is fixed, but the user may remap the host
+    port in HA when it clashes (e.g. 8765 -> 8766). Priority: explicit
+    tv_port option (>0) > Supervisor /addons/self/info network mapping
+    for "<container_port>/tcp" > container port fallback.
+    Returns (port, source) where source is option|supervisor|fallback.
+    """
+    try:
+        option_port = int(option_port or 0)
+    except (TypeError, ValueError):
+        option_port = 0
+    if 0 < option_port <= 65535:
+        return option_port, "option"
+    data = supervisor_payload if isinstance(supervisor_payload, dict) else {}
+    if isinstance(data.get("data"), dict):
+        data = data["data"]
+    network = data.get("network") if isinstance(data, dict) else None
+    if isinstance(network, dict):
+        mapped = network.get(f"{container_port}/tcp")
+        try:
+            mapped = int(mapped)
+        except (TypeError, ValueError):
+            mapped = 0
+        if 0 < mapped <= 65535:
+            return mapped, "supervisor"
+    return container_port, "fallback"
 
 
 def default_state(today: date) -> dict:

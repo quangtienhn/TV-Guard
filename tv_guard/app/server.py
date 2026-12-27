@@ -28,6 +28,7 @@ DEFAULT_OPTIONS = {
     "ha_lan_host": "",
     "api_secret": "",
     "launch_mode": "launcher_launch",
+    "tv_port": 0,
 }
 
 
@@ -104,11 +105,32 @@ class HaClient:
                              {"state": state, "attributes": attributes})
 
 
+def fetch_supervisor_self_info():
+    """GET /addons/self/info (allowed for every add-on, no hassio_api)."""
+    token = os.environ.get("SUPERVISOR_TOKEN", "")
+    if not token or os.environ.get("TV_GUARD_NO_HA") == "1":
+        return None
+    req = urllib.request.Request(
+        "http://supervisor/addons/self/info",
+        headers={"Authorization": f"Bearer {token}"})
+    try:
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            return json.loads(resp.read().decode())
+    except (urllib.error.URLError, ValueError, TimeoutError) as exc:
+        print(f"[tv_guard] supervisor self/info failed: {exc}", flush=True)
+        return None
+
+
 class Engine:
     def __init__(self, store: Store, ha: HaClient, options: dict):
         self.store = store
         self.ha = ha
         self.options = options
+        payload = None
+        if not int(options.get("tv_port") or 0):
+            payload = fetch_supervisor_self_info()
+        self.host_port, self.host_port_source = guard.resolve_host_port(
+            options.get("tv_port"), payload, PORT)
         self._last_poll = time.monotonic()
         self._last_enforce = 0.0
         self._last_mirror = ""
@@ -124,7 +146,7 @@ class Engine:
 
     def lock_url(self) -> str:
         host = (self.options.get("ha_lan_host") or "").strip()
-        return f"http://{host}:{PORT}/lock" if host else ""
+        return f"http://{host}:{self.host_port}/lock" if host else ""
 
     def show_lock_page(self):
         url = self.lock_url()
@@ -391,7 +413,8 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     print(f"[tv_guard] v{guard.VERSION} listening on :{PORT}, "
-          f"tv_entity={OPTIONS['tv_entity']}, ha_api={'on' if HA.enabled else 'off'}",
+          f"tv_entity={OPTIONS['tv_entity']}, ha_api={'on' if HA.enabled else 'off'}, "
+          f"tv_host_port={ENGINE.host_port} ({ENGINE.host_port_source})",
           flush=True)
     threading.Thread(target=ENGINE.run, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()

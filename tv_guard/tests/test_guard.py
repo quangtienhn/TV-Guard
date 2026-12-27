@@ -167,3 +167,20 @@ class TestPinAndSessions(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestResolveHostPort(unittest.TestCase):
+    def test_supervisor_mapping(self):
+        payload = {"result": "ok", "data": {"network": {"8765/tcp": 8766}}}
+        self.assertEqual(guard.resolve_host_port(0, payload), (8766, "supervisor"))
+
+    def test_option_wins_over_supervisor(self):
+        payload = {"result": "ok", "data": {"network": {"8765/tcp": 8766}}}
+        self.assertEqual(guard.resolve_host_port(9000, payload), (9000, "option"))
+
+    def test_fallback_when_no_supervisor(self):
+        self.assertEqual(guard.resolve_host_port(0, None), (8765, "fallback"))
+        self.assertEqual(guard.resolve_host_port(
+            0, {"data": {"network": {"8765/tcp": None}}}), (8765, "fallback"))
+        self.assertEqual(guard.resolve_host_port(0, {"data": {}}),
+                         (8765, "fallback"))

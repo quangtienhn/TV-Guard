@@ -10,7 +10,7 @@ Chỉnh được **cả từ TV lẫn từ Home Assistant**, có **mã PIN** ch�
 > parents adjust settings from the TV (PIN-protected, verified server-side)
 > or from Home Assistant. No cloud, Python stdlib only.
 
-## Tính năng (v0.1.0)
+## Tính năng (v0.1.1)
 
 - Đếm phút xem theo app đang mở trên TV (qua entity `webostv` trong HA),
   loại trừ được app/cổng HDMI (vd trình duyệt, HDMI cắm TVBox).
@@ -52,6 +52,8 @@ Chỉnh được **cả từ TV lẫn từ Home Assistant**, có **mã PIN** ch�
      (khớp với `tv_guard_api_secret` trong `secrets.yaml`).
    - `launch_mode`: giữ `launcher_launch`; nếu TV không mở trang khóa,
      thử `launcher_open`.
+   - `tv_port`: để `0` (tự nhận diện host port). Chỉ điền khi đã đổi host
+     port mà add-on không tự nhận diện được, xem mục trùng cổng bên dưới.
 3. Start add-on, mở **panel TV Guard** ở sidebar HA → **đặt mã PIN lần đầu**.
 4. (Tùy chọn) Chép `ha-package/tv_guard.yaml` vào thư mục packages của HA,
    sửa IP HA trong các `rest_command`, thêm vào `secrets.yaml`:
@@ -60,9 +62,20 @@ Chỉnh được **cả từ TV lẫn từ Home Assistant**, có **mã PIN** ch�
 
 Chi tiết vận hành: xem `tv_guard/DOCS.md`.
 
+## Trùng cổng 8765 ("port 8765 is already in use")
+
+Đổi được. HA → **Settings → Apps → TV Guard → Configuration** → mục
+**Network** đổi host port `8765` thành cổng trống khác (vd `8766`) →
+**Save** → **Start**. Add-on tự nhận diện host port mới qua Supervisor để
+dựng đúng URL trang khóa cho TV (log lúc start ghi `tv_host_port=...`).
+Nếu log vẫn báo cổng cũ, đặt thêm option `tv_port: 8766` (đúng cổng đã
+đổi) rồi restart add-on. Lưu ý: nếu dùng `ha-package/tv_guard.yaml` thì
+sửa luôn cổng trong URL `rest_command` cho khớp.
+
+
 ## ⚠️ Trạng thái kiểm chứng
 
-v0.1.0 mới qua **unit test + smoke test local**, **chưa test trên HAOS/TV thật**.
+v0.1.1 mới qua **unit test + smoke test local**, **chưa test trên HAOS/TV thật**.
 Checklist vòng test đầu tiên:
 
 - [ ] Add-on cài/start được trên HAOS, panel hiện trong sidebar, đặt được PIN.
