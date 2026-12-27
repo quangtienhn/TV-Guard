@@ -35,7 +35,10 @@ Hạn mức cả ngày ngày thường/cuối tuần (phút), **hạn mức 1 l�
 mới** (`session_gap_minutes`, mặc định 5), **các mức thưởng**
 (`bonus_options`, mặc định 10, 15, 20, 30, 45), bật/tắt giờ ngủ + khung giờ,
 danh sách app loại trừ (theo `app_id`, vd `com.webos.app.browser`),
-nguồn loại trừ (vd `HDMI 2`) và **lời nhắn trên màn hình khóa** (vẽ vào
+**app nào được tính giờ** (tất cả app, hoặc chỉ app đã tick trong danh
+sách app từng thấy trên TV + `app_id` thêm thủ công; app không tick xem
+tự do, khóa thủ công vẫn khóa mọi app), nguồn loại trừ (vd `HDMI 2`) và
+**lời nhắn trên màn hình khóa** (vẽ vào
 ảnh nền trang khóa; để trống dùng mặc định theo lý do khóa: hết giờ /
 giờ ngủ / khóa thủ công). Xem `app_id` thật của từng app ở
 `sensor.tv_guard_current_app` khi đang mở app đó.
@@ -43,8 +46,11 @@ giờ ngủ / khóa thủ công). Xem `app_id` thật của từng app ở
 Trang khóa mở trên trình duyệt sẵn của TV, không cần cài app lên TV.
 URL trang khóa có cache-bust mỗi lần launch để TV không hiện trang cũ
 bị cache; nhập PIN bằng phím số remote rồi nhấn OK ngay khi trang khóa
-hiện, không cần di chuột (bàn phím trên màn hình ẩn, có nút hiện dự
-phòng). Thưởng/chế độ bố mẹ/mở khóa khi đang khóa sẽ tắt mute và quay
+hiện, không cần di chuột: ô PIN hiển thị thật tự focus (bàn phím trên
+màn hình ẩn, có nút hiện dự phòng; click bất cứ đâu trên màn hình khóa
+cũng focus ô PIN). Nếu trình duyệt webOS vẫn đòi thao tác người dùng
+mới cấp phím số cho trang thì trang web không triệt để được — cần app
+`.ipk` native trên TV (phase 2). Giao diện sáng/tối theo hệ thống. Thưởng/chế độ bố mẹ/mở khóa khi đang khóa sẽ tắt mute và quay
 lại app đang xem trước đó.
 
 ### Hạn mức phiên và ngưỡng nghỉ — đánh đổi cần biết

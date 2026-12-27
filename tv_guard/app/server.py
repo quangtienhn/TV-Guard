@@ -338,6 +338,11 @@ def status_payload(handler: BaseHTTPRequestHandler) -> dict:
                     guard.session_remaining_minutes(s, st, now.date()), 1)),
             "bonus_options": s.get("bonus_options",
                                    guard.DEFAULT_SETTINGS["bonus_options"]),
+            "bonus_minutes": int(st["bonus_minutes"]),
+            "count_mode": s.get("count_mode", "all"),
+            "counted_now": guard.is_counted(
+                s, "on" if st.get("tv_on") else "off",
+                st["current_app"], st["current_source"]),
             "current_app": st["current_app"],
             "current_source": st["current_source"],
             "pin_set": bool(st["pin"]),
@@ -346,6 +351,13 @@ def status_payload(handler: BaseHTTPRequestHandler) -> dict:
         }
         if payload["authed"]:
             payload["settings"] = s
+            seen = st.get("seen_apps") or {}
+            payload["seen_apps"] = [
+                {"app_id": key, "source": info.get("source", ""),
+                 "last_seen": info.get("last_seen", 0)}
+                for key, info in sorted(
+                    seen.items(),
+                    key=lambda kv: kv[1].get("last_seen", 0), reverse=True)]
         return payload
 
 
@@ -452,6 +464,8 @@ class Handler(BaseHTTPRequestHandler):
                             "error": "Mức thưởng không nằm trong cài đặt "
                                      f"({', '.join(map(str, options))} phút)."})
                 guard.add_bonus(st, minutes, s, now.date())
+            elif action == "reset_bonus":
+                guard.reset_bonus(st)
             elif action == "parent2h":
                 guard.start_parent_mode(st, now.timestamp(), 2.0)
             elif action == "parent_off":
