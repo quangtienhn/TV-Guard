@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.7.0
+
+- **Thiết kế lại bảng điều khiển sáng nhẹ** theo mẫu phụ huynh gửi
+  (kiểu YGuard): nền kem `#faf6ef`, thẻ trắng viền mảnh bo góc, chữ
+  navy đậm, điểm nhấn teal `#0f766e`, pill trạng thái xám, nút
+  outline + nút chính teal đặc (Lưu cài đặt/Lưu PIN/Tải ảnh/Mở
+  khóa), đỏ chỉ ở **Khóa ngay**, vàng chỉ ở nút đang chọn bằng mũi
+  tên trên TV. Thẻ tổng quan hai cột **Còn trong phiên / Còn hôm
+  nay** số lớn + thanh tiến trình mảnh, phụ Đã xem hôm nay/Giờ
+  thưởng. **Chỉ giao diện**: mọi chức năng, logic, API và nhãn đã
+  chốt (Xem 2 giờ…) giữ nguyên; màn hình khóa giữ nguyên phong cách
+  xanh 0.5.0.
+- **Sửa tràn ngang trên điện thoại** (ô cài đặt vượt khỏi khuôn ở
+  0.6.0): `minmax(0,1fr)`/`min-width:0` cho mọi lưới và ô nhập,
+  nhãn dài + `app_id` dài tự xuống dòng, checklist app không tràn,
+  nút thưởng/điều khiển hai cột gọn trên màn hẹp.
+- Header bảng điều khiển hiện **app đang mở thật** (trước lấy app
+  trước khóa nên có lúc ghi TiviBro trong khi đang ở OpenLauncher);
+  header màn hình khóa vẫn là app trước khóa.
+- **Chưa kiểm chứng trên TV/điện thoại thật**: bố cục sáng trên
+  webOS 1920×1080, panel HA/điện thoại sau cập nhật.
+
 ## 0.6.0
 
 - **Thiết kế lại bảng điều khiển** (trang sau PIN trên TV + panel

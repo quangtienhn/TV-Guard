@@ -277,7 +277,7 @@ class TestUiRelativeApiPaths(unittest.TestCase):
     def test_compact_panel_only_under_ingress(self):
         # HA panel gets compact type; TV page keeps large type.
         self.assertIn('classList.toggle("compact", !!data.ingress)', self.ui)
-        self.assertIn("body.compact { --btn-h:42px; --fs:15px;", self.ui)
+        self.assertIn("body.compact { --btn-h:46px; --fs:15.5px;", self.ui)
 
     def test_lock_screen_fits_one_screen_with_bg_image(self):
         # v0.5.0: drawn gradient/decor by default, custom photo cover.
@@ -952,14 +952,15 @@ class TestResetBonusAndUi017(unittest.TestCase):
         self.assertIn('"counted_now": guard.is_counted(', self.server)
         self.assertIn('"seen_apps"', self.server)
 
-    def test_fixed_blue_panel_no_system_scheme(self):
-        # v0.6.0: panel shares the lock screen's fixed blue gradient,
-        # no prefers-color-scheme dependence.
+    def test_light_panel_blue_lock_no_system_scheme(self):
+        # v0.7.0: light cream panel (YGuard reference); the lock
+        # screen keeps its blue v0.5.0 gradient untouched.
         self.assertNotIn("prefers-color-scheme", self.ui)
-        self.assertIn("background:linear-gradient(160deg, #0b3d91", self.ui)
-        # Lock screen keeps its own blue gradient in both schemes.
+        self.assertIn("--bg:#faf6ef", self.ui)
+        self.assertIn("--teal:#0f766e", self.ui)
         self.assertIn("body.lock-layout { height:100vh; overflow:hidden;",
                       self.ui)
+        self.assertIn("background:linear-gradient(160deg, #0b3d91", self.ui)
 
 
 if __name__ == "__main__":
@@ -1003,11 +1004,10 @@ class TestResetDayAndAnyKeyPin(unittest.TestCase):
     def test_action_buttons_solid_and_aria_disabled(self):
         ui = (Path(__file__).resolve().parents[1] / "app" / "ui.html") \
             .read_text(encoding="utf-8")
-        # Solid colour-coded groups, no washed-out secondary buttons.
-        self.assertIn("--reset:#a85f14", ui)
-        self.assertIn("button.reset { background:var(--reset); }", ui)
-        self.assertIn("--parent:#6547b8", ui)
-        self.assertIn("--guard:#3c4652", ui)
+        # v0.7.0 outline groups on white; red only for Khóa ngay.
+        self.assertIn("button.reset, button.guard { color:var(--muted); }", ui)
+        self.assertIn("button.danger { border-color:#e5b4ae;", ui)
+        self.assertIn("button.primary { background:var(--teal);", ui)
         self.assertIn('id="btn-reset-bonus" class="reset"', ui)
         self.assertIn('id="btn-reset-day" class="reset"', ui)
         self.assertIn('id="btn-parent-off" class="parent"', ui)
@@ -1027,8 +1027,8 @@ class TestResetDayAndAnyKeyPin(unittest.TestCase):
     def test_ui_unlock_colour_focus_pulse_reset_day(self):
         ui = (Path(__file__).resolve().parents[1] / "app" / "ui.html") \
             .read_text(encoding="utf-8")
-        self.assertIn("--unlock:#1e7a46", ui)
-        self.assertIn('class="unlock hidden"', ui)
+        self.assertIn("--unlock:#0f766e", ui)
+        self.assertIn('class="unlock primary hidden"', ui)
         # v0.6.0: solid yellow focus like the PIN pad, no pulse.
         self.assertIn("button:focus { outline:none; background:#f7d774;", ui)
         self.assertIn("btn-reset-day", ui)
@@ -1248,14 +1248,15 @@ class TestUiRedesign030(unittest.TestCase):
 
     def test_equal_grid_system(self):
         self.assertIn(".action-grid { display:grid;", self.ui)
-        self.assertIn("grid-template-columns:repeat(auto-fit, "
-                      "minmax(190px, 1fr))", self.ui)
+        self.assertIn("minmax(min(190px, 100%), 1fr)", self.ui)
         self.assertIn("#bonus-buttons { display:contents; }", self.ui)
         self.assertIn("height:var(--btn-h)", self.ui)
-        self.assertIn(".stat-grid { display:grid; "
-                      "grid-template-columns:repeat(4, 1fr);", self.ui)
-        self.assertIn(".form-grid { display:grid; "
-                      "grid-template-columns:1fr 1fr;", self.ui)
+        self.assertIn(".stat-grid { display:grid;",
+                      self.ui)
+        self.assertIn("grid-template-columns:repeat(2, minmax(0, 1fr));",
+                      self.ui)
+        self.assertIn(".form-grid { display:grid;",
+                      self.ui)
         self.assertIn('class="group-label">Thưởng thêm giờ', self.ui)
         self.assertIn('class="group-label">Điều khiển', self.ui)
         self.assertIn('class="group-label">Đặt lại', self.ui)
@@ -1264,13 +1265,13 @@ class TestUiRedesign030(unittest.TestCase):
             self.assertNotIn(emoji, self.ui)
 
     def test_muted_group_colours_and_focus(self):
-        for var in ("--bonus:#2f5da3", "--unlock:#1e7a46",
-                    "--reset:#a85f14", "--parent:#6547b8",
-                    "--danger:#b0332b", "--guard:#3c4652"):
+        for var in ("--bonus:#0f766e", "--unlock:#0f766e",
+                    "--danger:#b42318", "--bg:#faf6ef",
+                    "--border:#e5ded2"):
             self.assertIn(var, self.ui)
         self.assertIn("button:focus { outline:none; background:#f7d774;",
                       self.ui)
-        self.assertIn('button[aria-disabled="true"] { opacity:.48;',
+        self.assertIn('button[aria-disabled="true"] { opacity:.45;',
                       self.ui)
 
 class TestDisableWhileLocked(unittest.TestCase):
@@ -1508,7 +1509,7 @@ class TestLockScreenRedesign050(unittest.TestCase):
         self.assertIn('for (const d of "123456789")', self.ui)
         self.assertIn('padClear.textContent = "Xóa"', self.ui)
         self.assertIn('padOk.textContent = "OK"', self.ui)
-        self.assertIn("grid-template-columns:repeat(3, 1fr)", self.ui)
+        self.assertIn("grid-template-columns:repeat(3, minmax(0, 1fr))", self.ui)
         self.assertIn("#pin-pad button:focus { background:#f7d774;", self.ui)
         # No input anywhere on the lock screen (virtual keyboard).
         lock_html = self.ui[self.ui.index('id="lock-screen"'):
@@ -1717,7 +1718,7 @@ class TestPanelRedesign060(unittest.TestCase):
     def test_header_pill_and_overview(self):
         for frag in ('id="panel-header"', 'id="panel-pill-text"',
                      'id="panel-app"', "<h2>Tổng quan</h2>",
-                     "Phiên này còn", "Hôm nay còn", "Đã xem hôm nay",
+                     "Còn trong phiên", "Còn hôm nay", "Đã xem hôm nay",
                      'id="bar-session"', 'id="bar-day"',
                      "Xem tự do còn ${fmtCountdown(left)}",
                      ">Xem 2 giờ<", ">Tắt xem 2 giờ<",
@@ -1738,3 +1739,54 @@ class TestPanelRedesign060(unittest.TestCase):
         # Unavailable actions still arrow-focusable + explain.
         self.assertIn('button[aria-disabled="true"]', self.ui)
         self.assertIn("function spatialPick", self.ui)
+
+
+class TestLightPanel070(unittest.TestCase):
+    """v0.7.0: light panel after the YGuard reference, phone
+    overflow fixed, header shows the current app. Interface only —
+    every control/action from before must still be wired."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.ui = (Path(__file__).resolve().parents[1] / "app" / "ui.html") \
+            .read_text(encoding="utf-8")
+
+    def test_light_palette_and_outline_buttons(self):
+        for frag in ("--bg:#faf6ef", "--surface:#ffffff",
+                     "--border:#e5ded2", "--fg:#14213d",
+                     "--muted:#5b6472", "--teal:#0f766e",
+                     "button.primary { background:var(--teal);",
+                     "button.danger { border-color:#e5b4ae;",
+                     "#panel-pill { background:#ece7dd;",
+                     "button:focus { outline:none; background:#f7d774;"):
+            self.assertIn(frag, self.ui)
+        # Decor sun/waves only on the lock screen, not the panel.
+        self.assertIn("#lock-decor { display:none; }", self.ui)
+        self.assertIn("body.lock-layout #lock-decor { display:block;",
+                      self.ui)
+
+    def test_no_horizontal_overflow_guards(self):
+        for frag in ("html, body { overflow-x:clip; }",
+                     "grid-template-columns:repeat(2, minmax(0, 1fr));",
+                     ".form-grid > * { min-width:0; }",
+                     "width:100%; max-width:100%; min-width:0;",
+                     "minmax(min(190px, 100%), 1fr)",
+                     "word-break:break-all",
+                     "@media (max-width:640px)"):
+            self.assertIn(frag, self.ui)
+
+    def test_header_uses_current_app_lock_uses_last(self):
+        self.assertIn("function friendlyApp(data, current)", self.ui)
+        self.assertIn('$("panel-app").textContent = friendlyApp(data, true);',
+                      self.ui)
+        self.assertIn('$("lock-app").textContent = friendlyApp(data);',
+                      self.ui)
+
+    def test_labels_and_actions_unchanged(self):
+        for frag in (">Xem 2 giờ<", ">Tắt xem 2 giờ<", ">Khóa ngay<",
+                     'action("parent2h")', 'action("parent_off")',
+                     'action("lock")', 'action("unlock")',
+                     'action("bonus", {minutes})',
+                     'action("update_settings"',
+                     'id="btn-save-settings" class="primary"'):
+            self.assertIn(frag, self.ui)

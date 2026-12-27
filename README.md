@@ -10,7 +10,7 @@ Chỉnh được **cả từ TV lẫn từ Home Assistant**, có **mã PIN** ch�
 > parents adjust settings from the TV (PIN-protected, verified server-side)
 > or from Home Assistant. No cloud, Python stdlib only.
 
-## Tính năng (v0.6.0)
+## Tính năng (v0.7.0)
 
 - Đếm phút xem theo app đang mở trên TV (qua entity `webostv` trong HA).
   Chọn được **app nào tính giờ**: tất cả app trừ danh sách loại trừ
@@ -58,10 +58,11 @@ Chỉnh được **cả từ TV lẫn từ Home Assistant**, có **mã PIN** ch�
   trong cài đặt, cộng vào cả hạn mức phiên lẫn ngày) và nút **đặt lại
   giờ thưởng** về 0, **Xem 2 giờ** (xem tự do) (không tính giờ, không
   khóa), khóa ngay / mở khóa (nút mở khóa đứng đầu khi đang khóa) /
-  bật-tắt Guard. Từ 0.6.0 bảng điều khiển (trang sau PIN trên TV và
-  panel HA) đồng bộ phong cách màn hình khóa: nền gradient xanh +
-  sóng, thẻ navy bo góc lớn, nhãn vàng, nút chọn sáng vàng; nền xanh
-  cố định như màn khóa, không còn sáng/tối theo hệ thống.
+  bật-tắt Guard. Từ 0.7.0 bảng điều khiển (trang sau PIN trên TV và
+  panel HA) sáng nhẹ kiểu YGuard: nền kem, thẻ trắng viền mảnh, chữ
+  navy, điểm nhấn teal, nút outline + nút chính teal, đỏ chỉ ở Khóa
+  ngay, vàng chỉ ở nút đang chọn trên TV; màn hình khóa giữ nguyên
+  phong cách xanh 0.5.0. Panel điện thoại không còn tràn ngang.
 - Chỉnh cài đặt từ **panel TV Guard trong sidebar HA** hoặc **ngay trên TV**
   (nhập PIN bằng remote: phím số, mũi tên, OK). Giao diện lưới nút đều
   nhau, chia cụm Thưởng / Điều khiển / Đặt lại, màu trầm theo cụm, thẻ
