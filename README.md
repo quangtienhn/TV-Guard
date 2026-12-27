@@ -10,12 +10,17 @@ Chỉnh được **cả từ TV lẫn từ Home Assistant**, có **mã PIN** ch�
 > parents adjust settings from the TV (PIN-protected, verified server-side)
 > or from Home Assistant. No cloud, Python stdlib only.
 
-## Tính năng (v0.1.5)
+## Tính năng (v0.1.6)
 
 - Đếm phút xem theo app đang mở trên TV (qua entity `webostv` trong HA),
   loại trừ được app/cổng HDMI (vd trình duyệt, HDMI cắm TVBox).
-- Hạn mức riêng **ngày thường / cuối tuần**, **giờ ngủ** (qua nửa đêm được),
-  tự reset lúc 00:00 (giờ Asia/Saigon).
+- Hai hạn mức song song, mỗi loại riêng **ngày thường / cuối tuần**:
+  **hạn mức 1 lần xem (phiên)** và **hạn mức cả ngày** cộng dồn các lần
+  xem (vd phiên 30 phút, ngày 2 giờ). Lần xem chưa hết mà tắt nghỉ đủ
+  lâu (`session_gap_minutes`, mặc định 5 phút) thì lần sau tính đủ phiên
+  mới; tắt TV bật lại ngay không reset phiên. Mặc định hạn mức phiên tắt
+  (0), tự bật trong cài đặt. **Giờ ngủ** qua nửa đêm được, reset 00:00
+  (Asia/Saigon).
 - Nhắc trên TV khi còn **10 phút** và **2 phút** (toast).
 - Hết giờ / tới giờ ngủ / bấm **Khóa ngay**: TV tự mở **trang khóa đỏ toàn
   màn hình** — ảnh nền có lời nhắn vẽ sẵn (tự đặt được trong cài đặt, trống
@@ -23,12 +28,17 @@ Chỉnh được **cả từ TV lẫn từ Home Assistant**, có **mã PIN** ch�
   sang app khác sẽ bị
   **kéo về trang khóa** (watchdog enforce mọi trạng thái khóa; khóa thủ công
   kéo về cả từ app loại trừ). Thoát khóa xem tiếp vẫn **tính vào hạn mức**.
-- **Thưởng +15 phút**, **chế độ bố mẹ xem 2 giờ** (không tính giờ, không khóa),
+- **Thưởng nhiều mức** (mặc định +10/+15/+20/+30/+45 phút, chỉnh được
+  trong cài đặt, cộng vào cả hạn mức phiên lẫn ngày), **chế độ bố mẹ xem
+  2 giờ** (không tính giờ, không khóa),
   khóa ngay / mở khóa / bật-tắt Guard.
 - Chỉnh cài đặt từ **panel TV Guard trong sidebar HA** hoặc **ngay trên TV**
   (nhập PIN bằng remote: phím số, mũi tên, OK).
 - Trạng thái mirror sang HA: `sensor.tv_guard_used_minutes`,
-  `sensor.tv_guard_remaining_minutes`, `sensor.tv_guard_current_app`,
+  `sensor.tv_guard_remaining_minutes` (theo hạn mức chặt hơn),
+  `sensor.tv_guard_session_used_minutes`,
+  `sensor.tv_guard_session_remaining_minutes`,
+  `sensor.tv_guard_current_app`,
   `binary_sensor.tv_guard_locked`, `binary_sensor.tv_guard_parent_mode`.
 - Kèm package HA (`ha-package/`) với scripts + dashboard card để thao tác nhanh.
 

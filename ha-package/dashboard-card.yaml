@@ -7,6 +7,10 @@ cards:
         name: Đã xem hôm nay
       - entity: sensor.tv_guard_remaining_minutes
         name: Còn lại
+      - entity: sensor.tv_guard_session_used_minutes
+        name: Đã xem phiên này
+      - entity: sensor.tv_guard_session_remaining_minutes
+        name: Còn lại phiên này
       - entity: sensor.tv_guard_current_app
         name: App đang xem
       - entity: binary_sensor.tv_guard_locked
@@ -16,11 +20,47 @@ cards:
   - type: horizontal-stack
     cards:
       - type: button
+        name: "+10 phút"
+        icon: mdi:timer-plus-outline
+        tap_action:
+          action: perform-action
+          perform_action: script.tv_guard_bonus
+          data:
+            minutes: 10
+      - type: button
         name: "+15 phút"
         icon: mdi:timer-plus-outline
         tap_action:
           action: perform-action
-          perform_action: script.tv_guard_bonus_15
+          perform_action: script.tv_guard_bonus
+          data:
+            minutes: 15
+      - type: button
+        name: "+20 phút"
+        icon: mdi:timer-plus-outline
+        tap_action:
+          action: perform-action
+          perform_action: script.tv_guard_bonus
+          data:
+            minutes: 20
+      - type: button
+        name: "+30 phút"
+        icon: mdi:timer-plus-outline
+        tap_action:
+          action: perform-action
+          perform_action: script.tv_guard_bonus
+          data:
+            minutes: 30
+      - type: button
+        name: "+45 phút"
+        icon: mdi:timer-plus-outline
+        tap_action:
+          action: perform-action
+          perform_action: script.tv_guard_bonus
+          data:
+            minutes: 45
+  - type: horizontal-stack
+    cards:
       - type: button
         name: Bố mẹ 2 giờ
         icon: mdi:account-supervisor

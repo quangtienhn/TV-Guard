@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.1.6
+
+- Sửa nhập PIN trên TV phải di chuột bấm "Hiện bàn phím" trước mới bấm
+  số remote được: trang khóa nay tự focus vào ô nhận phím ẩn ngay khi
+  hiện, phím số + OK dùng được ngay không cần chạm chuột. Nút "Hiện bàn
+  phím" vẫn còn dự phòng.
+- Thưởng nhiều mức: mặc định **+10/+15/+20/+30/+45 phút** trên panel HA,
+  trang TV và dashboard card; chỉnh được trong cài đặt
+  (`bonus_options`, 1–240 phút/mức, tối đa 8 mức). API `bonus` nhận
+  `minutes` và chỉ chấp nhận mức đã cấu hình; `bonus15` cũ vẫn chạy.
+  Package HA thêm script `tv_guard_bonus` nhận field `minutes`.
+- **Hạn mức 1 lần xem (phiên)** bên cạnh hạn mức cả ngày, mỗi loại riêng
+  ngày thường/cuối tuần: vd phiên 30 phút, ngày 2 giờ. Lần xem chưa hết
+  mà tắt nghỉ đủ lâu thì lần sau tính đủ phiên mới, các lần xem cộng dồn
+  vào hạn mức ngày. "Nghỉ đủ lâu" là `session_gap_minutes` (mặc định
+  5 phút không có app tính giờ ở tiền cảnh): nghỉ ngắn/chuyển app/tắt TV
+  rồi bật lại ngay không reset phiên, chống lách. Mặc định hạn mức phiên
+  = 0 (tắt) để không đổi hành vi bản cũ; tự đặt trong cài đặt. Thưởng
+  cộng vào cả hai hạn mức. Panel hiện "Phiên này: x/30 · Hôm nay:
+  y/120 · còn z phút"; thêm sensor
+  `sensor.tv_guard_session_used_minutes` /
+  `sensor.tv_guard_session_remaining_minutes`.
+
 ## 0.1.5
 
 - `launch_mode` mặc định đổi thành `launcher_open`: kiểm chứng trên TV thật,

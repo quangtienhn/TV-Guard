@@ -24,13 +24,16 @@ khóa nếu trẻ chuyển sang app khác. Trạng thái lưu trong `/data/state
 - Đặt lần đầu trong panel TV Guard của HA (ingress, đã đăng nhập HA).
 - Từ TV: nhập PIN mới vào được cài đặt/mở khóa. Đổi PIN từ TV cần PIN hiện tại;
   panel HA được đặt lại PIN không cần PIN cũ.
-- Sai 3 lần: khóa nhập 5 phút. Phiên đăng nhập trên TV hết hạn sau 10 phút
+- Sai 3 lần: khóa nhập 5 phút. Phiên đăng nhập trên TV hết hạn sau 5 phút
   không thao tác.
 - Quên PIN: mở panel HA → mục Đổi mã PIN → đặt PIN mới.
 
 ## Cài đặt trong giao diện
 
-Hạn mức ngày thường/cuối tuần (phút), bật/tắt giờ ngủ + khung giờ,
+Hạn mức cả ngày ngày thường/cuối tuần (phút), **hạn mức 1 lần xem
+(phiên)** ngày thường/cuối tuần (0 = tắt), **nghỉ bao lâu thì tính phiên
+mới** (`session_gap_minutes`, mặc định 5), **các mức thưởng**
+(`bonus_options`, mặc định 10, 15, 20, 30, 45), bật/tắt giờ ngủ + khung giờ,
 danh sách app loại trừ (theo `app_id`, vd `com.webos.app.browser`),
 nguồn loại trừ (vd `HDMI 2`) và **lời nhắn trên màn hình khóa** (vẽ vào
 ảnh nền trang khóa; để trống dùng mặc định theo lý do khóa: hết giờ /
@@ -39,7 +42,22 @@ giờ ngủ / khóa thủ công). Xem `app_id` thật của từng app ở
 
 Trang khóa mở trên trình duyệt sẵn của TV, không cần cài app lên TV.
 URL trang khóa có cache-bust mỗi lần launch để TV không hiện trang cũ
-bị cache; nhập PIN bằng phím số remote rồi nhấn OK (bàn phím trên màn hình ẩn, có nút hiện dự phòng). Thưởng +15/chế độ bố mẹ/mở khóa khi đang khóa sẽ tắt mute và quay lại app đang xem trước đó.
+bị cache; nhập PIN bằng phím số remote rồi nhấn OK ngay khi trang khóa
+hiện, không cần di chuột (bàn phím trên màn hình ẩn, có nút hiện dự
+phòng). Thưởng/chế độ bố mẹ/mở khóa khi đang khóa sẽ tắt mute và quay
+lại app đang xem trước đó.
+
+### Hạn mức phiên và ngưỡng nghỉ — đánh đổi cần biết
+
+Phiên là khoảng xem tính giờ liên tục. Phiên chỉ reset khi không có app
+tính giờ nào ở tiền cảnh liên tục đủ `session_gap_minutes` (mặc định
+5 phút): TV tắt, ngồi ở trang khóa, hoặc xem app loại trừ đều tính là
+nghỉ. Hệ quả cố ý: **tắt TV rồi bật lại trong vòng 5 phút không được
+phiên mới** (chống trẻ tắt/bật để lách), và ngồi chờ ở trang khóa đủ
+5 phút thì phiên mới bắt đầu (hạn mức ngày vẫn chặn). Muốn "tắt là phiên
+mới ngay" thì đặt ngưỡng 1 phút, đổi lại trẻ tắt/bật chờ 1 phút là lách
+được hạn mức phiên. Hạn mức ngày luôn cộng dồn mọi lần xem trong ngày
+dù phiên reset bao nhiêu lần.
 
 ## Lưu ý
 
