@@ -1719,7 +1719,9 @@ class TestPanelRedesign060(unittest.TestCase):
                      'id="panel-app"', "<h2>Tổng quan</h2>",
                      "Phiên này còn", "Hôm nay còn", "Đã xem hôm nay",
                      'id="bar-session"', 'id="bar-day"',
-                     "Bố mẹ xem còn ${fmtCountdown(left)}",
+                     "Xem tự do còn ${fmtCountdown(left)}",
+                     ">Xem 2 giờ<", ">Tắt xem 2 giờ<",
+                     "Đang xem tự do rồi.", "Chưa bật xem tự do.",
                      "Guard đang tắt", "Đang xem · tính giờ"):
             self.assertIn(frag, self.ui)
         self.assertIn('"parent_remaining_seconds":', self.server)

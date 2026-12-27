@@ -16,7 +16,7 @@ cards:
       - entity: binary_sensor.tv_guard_locked
         name: Đang khóa
       - entity: binary_sensor.tv_guard_parent_mode
-        name: Chế độ bố mẹ
+        name: Xem tự do
   - type: horizontal-stack
     cards:
       - type: button
@@ -62,7 +62,7 @@ cards:
   - type: horizontal-stack
     cards:
       - type: button
-        name: Bố mẹ 2 giờ
+        name: Xem 2 giờ
         icon: mdi:account-supervisor
         tap_action:
           action: perform-action

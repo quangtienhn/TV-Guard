@@ -447,7 +447,7 @@ class Engine:
                           {"friendly_name": "TV Guard đang khóa", "icon": "mdi:lock"})
         self.ha.set_state("binary_sensor.tv_guard_parent_mode",
                           "on" if parent else "off",
-                          {"friendly_name": "TV Guard chế độ bố mẹ",
+                          {"friendly_name": "TV Guard xem tự do",
                            "icon": "mdi:account-supervisor"})
 
 

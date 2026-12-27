@@ -9,7 +9,7 @@
   nút/ô đang chọn sáng vàng `#f7d774` chữ tối như phím PIN. Header
   logo TV Guard + app đang xem + pill trạng thái góc phải (Đang khóa
   kèm lý do / Đang xem · tính giờ / Không tính giờ / Guard đang tắt /
-  Bố mẹ xem còn phút:giây). Thẻ tổng quan: Phiên này còn / Hôm nay
+  Xem tự do còn phút:giây). Thẻ tổng quan: Phiên này còn / Hôm nay
   còn đếm ngược phút:giây kèm thanh tiến trình, Đã xem hôm nay, Giờ
   thưởng. Cụm Thưởng/Điều khiển/Đặt lại và mọi thẻ cài đặt (hạn mức,
   giờ ngủ, chế độ tính giờ + checklist app, đổi PIN, ảnh nền, ghép
@@ -18,7 +18,7 @@
   spatial không vòng tới mọi nút/ô. Nền xanh cố định như màn khóa
   nên bảng điều khiển **không còn sáng/tối theo hệ thống**
   (`prefers-color-scheme`). Không đổi hành vi/logic; `/api/status`
-  chỉ bổ sung `parent_remaining_seconds` cho pill bố mẹ.
+  chỉ bổ sung `parent_remaining_seconds` cho pill xem tự do.
 - **Chưa kiểm chứng trên TV thật**: bố cục bảng điều khiển 1920×1080,
   điều hướng mũi tên qua mọi thẻ, panel HA ~1100px.
 

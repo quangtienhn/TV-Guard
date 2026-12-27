@@ -56,7 +56,7 @@ Chỉnh được **cả từ TV lẫn từ Home Assistant**, có **mã PIN** ch�
   nên xoay đúng chiều trước, cờ xoay EXIF cũng bị xoá.
 - **Thưởng nhiều mức** (mặc định +10/+15/+20/+30/+45 phút, chỉnh được
   trong cài đặt, cộng vào cả hạn mức phiên lẫn ngày) và nút **đặt lại
-  giờ thưởng** về 0, **chế độ bố mẹ xem 2 giờ** (không tính giờ, không
+  giờ thưởng** về 0, **Xem 2 giờ** (xem tự do) (không tính giờ, không
   khóa), khóa ngay / mở khóa (nút mở khóa đứng đầu khi đang khóa) /
   bật-tắt Guard. Từ 0.6.0 bảng điều khiển (trang sau PIN trên TV và
   panel HA) đồng bộ phong cách màn hình khóa: nền gradient xanh +
@@ -144,7 +144,7 @@ Checklist vòng test đầu tiên:
 - [ ] Đang khóa mà bấm Home/mở YouTube → bị kéo về trang khóa trong vài giây.
 - [ ] Trên trang khóa: phím số nhập PIN, mũi tên + OK điều hướng được,
       PIN đúng mở được cài đặt, sai 3 lần bị khóa nhập.
-- [ ] Thưởng +15 / bố mẹ 2 giờ / tắt Guard từ panel và từ dashboard card.
+- [ ] Thưởng +15 / Xem 2 giờ / tắt Guard từ panel và từ dashboard card.
 - [ ] Tắt Guard trước khi chạy chế độ vắng nhà giả lập TV (tránh đánh nhau).
 
 ## Giấy phép

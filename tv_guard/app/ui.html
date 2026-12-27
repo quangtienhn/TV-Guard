@@ -365,8 +365,8 @@
       </div>
       <div class="group-label">Điều khiển</div>
       <div class="action-grid">
-        <button id="btn-parent" class="parent">Bố mẹ xem 2 giờ</button>
-        <button id="btn-parent-off" class="parent">Tắt chế độ bố mẹ</button>
+        <button id="btn-parent" class="parent">Xem 2 giờ</button>
+        <button id="btn-parent-off" class="parent">Tắt xem 2 giờ</button>
         <button id="btn-lock" class="danger">Khóa ngay</button>
         <button id="btn-enabled" class="guard">Bật/tắt Guard</button>
       </div>
@@ -529,7 +529,7 @@ function renderCountdowns() {
       - (Date.now() - countdownBase.at) / 1000;
     if (left > 0)
       $("panel-pill-text").textContent =
-        `Bố mẹ xem còn ${fmtCountdown(left)}`;
+        `Xem tự do còn ${fmtCountdown(left)}`;
   }
 }
 setInterval(renderCountdowns, 1000);
@@ -630,7 +630,7 @@ async function refresh() {
     $("panel-app").textContent = friendlyApp(data);
     $("panel-pill-text").textContent = !data.enabled ? "Guard đang tắt"
       : data.locked ? `Đang khóa · ${reasonShort}`
-      : data.parent_mode ? "Bố mẹ xem"
+      : data.parent_mode ? "Xem tự do"
       : data.counted_now ? "Đang xem · tính giờ" : "Không tính giờ";
     $("stat-session-sub").textContent = data.session_limit_minutes > 0
       ? `đã xem ${data.session_used_minutes}/${data.session_limit_minutes} phút`
@@ -666,13 +666,13 @@ async function refresh() {
     setUnavailable("btn-reset-usage", countersZero,
                    "Bộ đếm hôm nay đang ở 0 rồi.");
     setUnavailable("btn-parent", !!data.parent_mode,
-                   "Đang ở chế độ bố mẹ rồi.");
+                   "Đang xem tự do rồi.");
     setUnavailable("btn-parent-off", !data.parent_mode,
-                   "Chưa bật chế độ bố mẹ.");
+                   "Chưa bật xem tự do.");
     setUnavailable("btn-lock", !!data.locked, "TV đang khóa rồi.");
     $("status-detail").textContent =
       `App đang xem: ${data.current_app || "—"} · Nguồn: ${data.current_source || "—"}` +
-      (data.parent_mode ? " · Đang chế độ bố mẹ" : "") +
+      (data.parent_mode ? " · Đang xem tự do" : "") +
       (data.locked ? " · ĐANG KHÓA (" + (
         data.lock_reason === "manual" ? "khóa thủ công"
         : data.lock_reason === "sleep" ? "giờ ngủ"
