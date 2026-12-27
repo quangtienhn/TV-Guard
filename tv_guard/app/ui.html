@@ -113,9 +113,19 @@
                   grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); }
 
   /* PIN entry */
-  #pin-input { font-size:52px; letter-spacing:16px; text-align:center;
+  /* PIN shown as dots on a plain div, NOT an <input>: a focused
+     input makes webOS pop its virtual keyboard over the lock screen
+     (v0.4.0). Digits arrive via the page-level keydown handler. */
+  #pin-display { font-size:52px; letter-spacing:16px; text-align:center;
                width:360px; max-width:90%; height:84px; margin:0 auto;
-               display:block; font-variant-numeric:tabular-nums; }
+               display:flex; align-items:center; justify-content:center;
+               border-radius:var(--radius); border:2px solid var(--border);
+               background:var(--input-bg); color:var(--input-fg);
+               font-variant-numeric:tabular-nums; outline:none; }
+  #pin-display:focus { border-color:var(--focus);
+               box-shadow:0 0 0 4px rgba(245,197,66,.45); }
+  #bg-thumb { max-width:100%; max-height:180px; border-radius:var(--radius);
+              border:1px solid var(--border); display:block; margin:8px 0; }
   #pin-pad { display:grid; grid-template-columns:repeat(5, 1fr);
              gap:10px; max-width:640px; margin:16px auto 10px; }
   #pin-pad button { height:64px; font-size:30px; font-weight:700;
@@ -135,7 +145,7 @@
   body.compact .stat .value { font-size:1.45em; }
   body.compact .action-grid {
     grid-template-columns:repeat(auto-fit, minmax(158px, 1fr)); }
-  body.compact #pin-input { font-size:26px; letter-spacing:8px;
+  body.compact #pin-display { font-size:26px; letter-spacing:8px;
                             width:230px; height:52px; }
   body.compact #pin-pad button { height:46px; font-size:20px; }
   body.compact .pin-actions button { height:42px; font-size:15px; }
@@ -162,6 +172,16 @@
                           text-align:center; margin:0 0 3vh;
                           padding:20px 28px 24px; }
   body.locked #pin-view h2 { margin:0 0 10px; font-size:32px; }
+  /* Custom photo background: soft dark overlay so the message and
+     PIN card stay readable on any picture; message drawn as HTML
+     text (the default SVG has it baked in instead). */
+  body.locked.custom-bg::before { content:""; position:fixed; inset:0;
+    background:rgba(0,0,0,.38); }
+  body.locked.custom-bg main { position:relative; z-index:1;
+    justify-content:space-between; }
+  body.locked.custom-bg #lock-message { display:block; text-align:center;
+    font-size:56px; font-weight:800; line-height:1.2; margin:6vh 0 0;
+    text-shadow:0 3px 14px rgba(0,0,0,.9); }
 </style>
 </head>
 <body>
@@ -176,9 +196,8 @@
 
   <section id="pin-view" class="hidden card">
     <h2>Nhập mã PIN của bố mẹ</h2>
-    <input id="pin-input" type="password" inputmode="numeric" autofocus
-           autocomplete="off" maxlength="8" placeholder="••••"
-           aria-label="Nhập mã PIN bằng phím số trên remote">
+    <div id="pin-display" tabindex="-1" role="textbox" aria-readonly="true"
+         aria-label="Nhập mã PIN bằng phím số trên remote">••••</div>
     <p id="pin-hint">Bấm OK chuột bay một lần rồi nhập PIN bằng phím số</p>
     <div id="pin-pad"></div>
     <div class="pin-actions">
@@ -226,6 +245,18 @@
       <div class="action-grid">
         <button id="btn-ssap-pair" class="neutral">Ghép nối TV</button>
         <button id="btn-ssap-test" class="guard">Gửi click thử</button>
+      </div>
+    </div>
+
+    <div class="card hidden" id="bg-card">
+      <h2>Ảnh nền màn hình khóa</h2>
+      <p class="muted" id="bg-status">Đang tải…</p>
+      <img id="bg-thumb" class="hidden" alt="Ảnh nền khóa hiện tại">
+      <label>Chọn ảnh JPG/PNG/WebP (tối đa 8MB, nên dùng ảnh ngang 16:9)
+        <input type="file" id="bg-file" accept="image/jpeg,image/png,image/webp"></label>
+      <div class="action-grid">
+        <button id="btn-bg-upload" class="neutral">Tải ảnh lên</button>
+        <button id="btn-bg-delete" class="reset">Xóa, về nền mặc định</button>
       </div>
     </div>
 
@@ -322,11 +353,39 @@ async function refresh() {
   document.body.classList.toggle("locked", lockScreen);
   // Lock background image with the message drawn in. Relative path so it
   // works under the ingress prefix too; refetch only when reason changes.
-  const bgKey = lockScreen ? (data.lock_reason || "quota") : "";
+  const bgKey = lockScreen
+    ? (data.lock_bg_custom
+        ? `custom:${data.lock_bg_version || 0}`
+        : `svg:${data.lock_reason || "quota"}`) : "";
   if (bgKey !== lastLockBgKey) {
     lastLockBgKey = bgKey;
-    document.body.style.backgroundImage = bgKey
-      ? `url("lock-bg.svg?r=${bgKey}&t=${Date.now()}")` : "";
+    document.body.classList.toggle("custom-bg",
+                                   bgKey.startsWith("custom:"));
+    if (!bgKey) {
+      document.body.style.backgroundImage = "";
+    } else if (bgKey.startsWith("custom:")) {
+      // Preload first: a broken/missing photo falls back to the
+      // default SVG instead of a blank lock screen.
+      const url = `lock-bg-custom?v=${data.lock_bg_version || 0}`;
+      const probe = new Image();
+      probe.onload = () => {
+        if (lastLockBgKey === bgKey)
+          document.body.style.backgroundImage = `url("${url}")`;
+      };
+      probe.onerror = () => {
+        if (lastLockBgKey === bgKey) {
+          document.body.classList.remove("custom-bg");
+          document.body.style.backgroundImage =
+            `url("lock-bg.svg?r=${data.lock_reason || "quota"}` +
+            `&t=${Date.now()}")`;
+        }
+      };
+      probe.src = url;
+    } else {
+      document.body.style.backgroundImage =
+        `url("lock-bg.svg?r=${data.lock_reason || "quota"}` +
+        `&t=${Date.now()}")`;
+    }
   }
   const lockText = data.lock_reason === "sleep"
     ? "Đến giờ đi ngủ rồi con!"
@@ -334,7 +393,7 @@ async function refresh() {
     : data.lock_reason === "session"
       ? "Hết giờ xem lần này rồi con, nghỉ một lúc nhé!"
       : "Đã hết giờ xem TV hôm nay rồi!";
-  $("lock-message").textContent = lockText;
+  $("lock-message").textContent = data.lock_message || lockText;
   show("lock-view", data.locked && !data.authed);
   // PIN pad is always right there on the TV/lock page: no extra button
   // press before typing the PIN with the remote.
@@ -426,6 +485,7 @@ async function refresh() {
     }
     if (data.settings) renderSeenApps(data);
     renderSsap(data);
+    renderLockBg(data);
   }
 }
 
@@ -441,7 +501,7 @@ for (const d of "1234567890") {
 }
 function setPin(value) {
   pin = String(value).replace(/[^0-9]/g, "").slice(0, 8);
-  if ($("pin-input").value !== pin) $("pin-input").value = pin;
+  $("pin-display").textContent = pin ? "●".repeat(pin.length) : "••••";
 }
 function pressDigit(d) { setPin(pin + d); }
 $("pin-clear").onclick = () => { setPin(""); focusPinInput(); };
@@ -604,12 +664,54 @@ $("btn-save-settings").onclick = () => {
   }}).then(() => { renderedSeenKey = ""; $("set-counted-manual").value = ""; });
 };
 
+function renderLockBg(data) {
+  // Upload/delete live in the HA panel only (ingress).
+  show("bg-card", !!data.ingress);
+  if (!data.ingress) return;
+  const has = !!data.lock_bg_custom;
+  $("bg-status").textContent = has
+    ? "Đang dùng ảnh nền tùy ý. Lời nhắn khóa hiện chữ trắng trên ảnh."
+    : "Đang dùng nền đỏ mặc định có lời nhắn vẽ sẵn.";
+  const thumb = $("bg-thumb");
+  if (has) {
+    const src = `lock-bg-custom?v=${data.lock_bg_version || 0}`;
+    if (thumb.dataset.src !== src) { thumb.dataset.src = src; thumb.src = src; }
+    thumb.classList.remove("hidden");
+  } else {
+    thumb.classList.add("hidden"); thumb.dataset.src = "";
+  }
+  setUnavailable("btn-bg-delete", !has, "Chưa có ảnh nền tùy ý nào.");
+}
+$("btn-bg-upload").onclick = async () => {
+  const file = $("bg-file").files[0];
+  if (!file) { message("Chọn ảnh trước đã."); return; }
+  if (file.size > 8 * 1024 * 1024) {
+    message("Ảnh phải nhỏ hơn 8MB."); return;
+  }
+  message("Đang tải ảnh lên…");
+  const resp = await fetch("api/lock-bg", {
+    method: "POST", headers: {"Content-Type": file.type || "image/jpeg"},
+    body: await file.arrayBuffer()});
+  const data = await resp.json().catch(() => ({}));
+  message(resp.status === 200 ? "Đã đổi ảnh nền khóa."
+                              : (data.error || "Tải ảnh thất bại."));
+  $("bg-file").value = "";
+  await refresh();
+};
+$("btn-bg-delete").onclick = async () => {
+  if (blocked("btn-bg-delete")) return;
+  if (!confirm("Xóa ảnh nền tùy ý, về nền đỏ mặc định?")) return;
+  const {status, data} = await api("api/lock-bg/delete", {});
+  message(status === 200 ? "Đã về nền mặc định." : (data.error || "Lỗi."));
+  await refresh();
+};
+
 // Remote navigation: arrows move focus geometrically (the browser's
 // own spatial navigation gets stuck at the end of a row, e.g. it never
 // leaves the +45 bonus button), digits type the PIN, OK = click.
 function focusables() {
   return [...document.querySelectorAll("button, input, select")]
-    .filter(el => !el.disabled && el.id !== "pin-input"
+    .filter(el => !el.disabled
       && el.getClientRects().length > 0
       && getComputedStyle(el).visibility !== "hidden");
 }
@@ -664,20 +766,22 @@ function moveFocus(dir) {
   }
 }
 function focusPinInput() {
-  const el = $("pin-input");
+  // Focus the dots div, never an <input>: webOS would pop its virtual
+  // keyboard over the lock screen. The div takes page focus so remote
+  // digit keys reach the keydown handler.
+  const el = $("pin-display");
   if (el) el.focus({preventScroll: true});
 }
 function focusPinEntry() {
-  // Pad is always visible now; entry focus is the PIN field itself.
   focusPinInput();
 }
 function focusFirst() {
   if (!$("pin-view").classList.contains("hidden")) { focusPinEntry(); return; }
   const f = focusables(); if (f.length) f[0].focus();
 }
-// Digits typed straight into the focused PIN field (the normal path
-// once webOS grants focus) sync into the PIN buffer.
-$("pin-input").addEventListener("input", ev => setPin(ev.target.value));
+// No PIN <input> anywhere on the lock page (v0.4.0): digits come
+// from the capture-phase keydown handler below, pad clicks, or a
+// computer keyboard on the panel/LAN page — all into the pin buffer.
 // One pointer click ANYWHERE on the lock screen activates PIN entry —
 // no aiming at a button. Why the v0.1.7 click-anywhere still forced
 // aiming at "Hiện bàn phím" on the real TV: it listened only for the
@@ -710,8 +814,7 @@ setInterval(() => {
 document.addEventListener("keydown", ev => {
   const code = ev.keyCode || ev.which || 0;
   const pinVisible = !$("pin-view").classList.contains("hidden")
-    && (document.activeElement.tagName !== "INPUT"
-        || document.activeElement.id === "pin-input");
+    && document.activeElement.tagName !== "INPUT";
   // Any-key activation, kept just in case a key does reach the page
   // before the pointer click (on the tested TV none do): if focus is
   // nowhere on the PIN screen, the first key focuses the PIN field;
@@ -738,7 +841,7 @@ document.addEventListener("keydown", ev => {
   const arrowDir = {ArrowUp: "up", ArrowDown: "down",
                     ArrowLeft: "left", ArrowRight: "right"}[ev.key];
   const active = document.activeElement;
-  const typing = active && active.id !== "pin-input"
+  const typing = active
     && ["INPUT", "TEXTAREA"].includes(active.tagName)
     && !["checkbox", "radio", "button"].includes(active.type);
   if (arrowDir) {

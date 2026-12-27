@@ -527,6 +527,11 @@ def status_payload(handler: BaseHTTPRequestHandler) -> dict:
             "current_app": st["current_app"],
             "current_source": st["current_source"],
             "pin_set": bool(st["pin"]),
+            # Lock message as text too: with a custom background photo
+            # there is no baked-in SVG text, the page draws it itself.
+            "lock_message": guard.lock_message_text(s, st["lock_reason"]),
+            "lock_bg_custom": bool(st.get("lock_bg_ext")),
+            "lock_bg_version": int(st.get("lock_bg_version") or 0),
             "authed": is_authed(handler),
             "ingress": is_ingress(handler),
             # Lock-page hint only: will a click be injected for us?
@@ -551,6 +556,16 @@ def status_payload(handler: BaseHTTPRequestHandler) -> dict:
                     seen.items(),
                     key=lambda kv: kv[1].get("last_seen", 0), reverse=True)]
         return payload
+
+
+def custom_bg_path() -> Path | None:
+    """Uploaded lock background file in /data, or None (default SVG)."""
+    with STORE.lock:
+        ext = str(STORE.state.get("lock_bg_ext") or "")
+    if ext not in guard.LOCK_BG_TYPES:
+        return None
+    path = DATA_DIR / f"lock-bg-custom.{ext}"
+    return path if path.exists() else None
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -588,6 +603,13 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
         if path in ("/", "/lock", "/index.html"):
             self._send(200, UI_HTML.encode(), "text/html; charset=utf-8")
+        elif path == "/lock-bg-custom":
+            bg = custom_bg_path()
+            if bg is None:
+                self._json(404, {"error": "no custom background"})
+            else:
+                self._send(200, bg.read_bytes(),
+                           guard.LOCK_BG_TYPES[bg.suffix[1:]])
         elif path == "/lock-bg.svg":
             with STORE.lock:
                 svg = guard.render_lock_svg(
@@ -599,11 +621,63 @@ class Handler(BaseHTTPRequestHandler):
             self._json(404, {"error": "not found"})
 
     def do_POST(self):
+        if self.path in ("/api/lock-bg", "/api/lock-bg/delete"):
+            return self._handle_lock_bg()
         if self.path == "/api/pin":
             return self._handle_pin()
         if self.path == "/api/action":
             return self._handle_action()
         self._json(404, {"error": "not found"})
+
+    def _handle_lock_bg(self):
+        # Upload/delete only from the HA panel (ingress), like SSAP
+        # pairing: a LAN PIN session or api_secret must not swap the
+        # picture children see. The TV page only reads the image.
+        if not is_ingress(self):
+            return self._json(403, {
+                "ok": False,
+                "error": "Chỉ đổi ảnh nền được từ panel TV Guard trong HA."})
+        if self.path == "/api/lock-bg/delete":
+            with STORE.lock:
+                for ext in guard.LOCK_BG_TYPES:
+                    (DATA_DIR / f"lock-bg-custom.{ext}").unlink(
+                        missing_ok=True)
+                STORE.state["lock_bg_ext"] = ""
+                STORE.state["lock_bg_version"] = int(
+                    STORE.state.get("lock_bg_version") or 0) + 1
+                STORE.save()
+            print("[tv_guard] custom lock background removed", flush=True)
+            return self._json(200, {"ok": True,
+                                    "status": status_payload(self)})
+        length = int(self.headers.get("Content-Length") or 0)
+        if length <= 0 or length > guard.LOCK_BG_MAX_BYTES:
+            return self._json(400, {
+                "ok": False,
+                "error": "Ảnh phải nhỏ hơn "
+                         f"{guard.LOCK_BG_MAX_BYTES // (1024 * 1024)}MB."})
+        data = self.rfile.read(length)
+        detected = guard.detect_lock_bg_image(data)
+        if detected is None:
+            return self._json(400, {
+                "ok": False,
+                "error": "Chỉ nhận ảnh JPG, PNG hoặc WebP."})
+        ext, _mime = detected
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        tmp = DATA_DIR / f"lock-bg-custom.{ext}.tmp"
+        tmp.write_bytes(data)
+        tmp.replace(DATA_DIR / f"lock-bg-custom.{ext}")
+        with STORE.lock:
+            for other in guard.LOCK_BG_TYPES:
+                if other != ext:
+                    (DATA_DIR / f"lock-bg-custom.{other}").unlink(
+                        missing_ok=True)
+            STORE.state["lock_bg_ext"] = ext
+            STORE.state["lock_bg_version"] = int(
+                STORE.state.get("lock_bg_version") or 0) + 1
+            STORE.save()
+        print(f"[tv_guard] custom lock background saved "
+              f"({ext}, {len(data)} bytes)", flush=True)
+        return self._json(200, {"ok": True, "status": status_payload(self)})
 
     def _handle_pin(self):
         pin = str(self._body_json().get("pin", ""))
