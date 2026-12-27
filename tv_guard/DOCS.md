@@ -56,11 +56,12 @@ bật lên che màn hình khi nhập PIN.
 
 Panel TV Guard trong HA → thẻ **Ảnh nền màn hình khóa** → chọn ảnh
 JPG/PNG/WebP tối đa 8MB (nên dùng ảnh ngang 16:9) → **Tải ảnh lên**.
-Ảnh lưu trong `/data` của add-on, màn hình khóa phủ ảnh toàn màn hình
-(cover) với lớp phủ mờ nhẹ, lời nhắn khóa hiện chữ trắng phía trên,
-thẻ PIN ở dưới như cũ. **Xóa, về nền mặc định** quay lại nền đỏ có
-lời nhắn vẽ sẵn. Chỉ panel HA (ingress) tải/xóa được ảnh; trang TV
-chỉ đọc ảnh. Ảnh hỏng/thiếu thì trang khóa tự quay về nền mặc định.
+Ảnh lưu trong `/data` của add-on, màn hình khóa (bố cục từ 0.5.0:
+thông tin + đếm ngược phiên/ngày bên trái, thẻ PIN bên phải) phủ ảnh
+toàn màn hình (cover) với lớp gradient tối để chữ đọc rõ. **Xóa, về
+nền mặc định** quay lại nền gradient xanh + mặt trời/sóng vẽ sẵn
+trong trang. Chỉ panel HA (ingress) tải/xóa được ảnh; trang TV chỉ
+đọc ảnh. Ảnh hỏng/thiếu thì trang khóa tự quay về nền mặc định.
 
 Từ 0.4.2, **EXIF/metadata được xoá tự động khi tải lên** trước khi
 lưu (JPEG: APP1/APP12/APP13/COM; PNG: eXIf/tEXt/iTXt/zTXt/tIME;

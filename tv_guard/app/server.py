@@ -530,6 +530,21 @@ def status_payload(handler: BaseHTTPRequestHandler) -> dict:
             # Lock message as text too: with a custom background photo
             # there is no baked-in SVG text, the page draws it itself.
             "lock_message": guard.lock_message_text(s, st["lock_reason"]),
+            "lock_message_custom": bool(
+                str(s.get("lock_message") or "").strip()),
+            # Lock-screen countdowns (v0.5.0): seconds, None when the
+            # session limit is off. No PIN/client-key ever leaves here.
+            "session_remaining_seconds": (
+                None if guard.session_remaining_minutes(s, st, now.date())
+                is None else max(0.0, round(
+                    guard.session_remaining_minutes(s, st, now.date())
+                    * 60.0, 1))),
+            "daily_remaining_seconds": max(0.0, round(
+                guard.remaining_minutes(s, st, now.date()) * 60.0, 1)),
+            "sleep_end": s.get("sleep_end", ""),
+            "last_app": st.get("last_app", ""),
+            "last_source": st.get("last_source", ""),
+            "ssap_paired": ENGINE.ssap_paired(),
             "lock_bg_custom": bool(st.get("lock_bg_ext")),
             "lock_bg_version": int(st.get("lock_bg_version") or 0),
             "authed": is_authed(handler),

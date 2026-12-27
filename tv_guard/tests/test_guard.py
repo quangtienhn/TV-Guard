@@ -255,14 +255,15 @@ class TestUiRelativeApiPaths(unittest.TestCase):
         self.assertNotIn('location.pathname === "/lock"', self.ui)
 
     def test_pin_pad_hidden_until_pin_set(self):
-        self.assertIn(
-            'show("pin-view", !data.authed && data.pin_set', self.ui)
+        self.assertIn("const pinScreen = !data.authed && data.pin_set;",
+                      self.ui)
+        self.assertIn('show("lock-screen", pinScreen);', self.ui)
 
     def test_pin_pad_shown_immediately_on_lock_page(self):
         # No "parent unlock" button to press before the PIN pad appears.
         self.assertNotIn("btn-show-pin", self.ui)
         self.assertNotIn("pinPadOpen", self.ui)
-        self.assertIn('show("pin-view", !data.authed && data.pin_set);', self.ui)
+        self.assertIn('show("pin-view", pinScreen);', self.ui)
 
     def test_panel_pin_card_is_reset_only(self):
         self.assertIn("Đặt lại PIN khi quên", self.ui)
@@ -271,7 +272,7 @@ class TestUiRelativeApiPaths(unittest.TestCase):
 
     def test_lock_reason_shown_in_status(self):
         self.assertIn("khóa thủ công", self.ui)
-        self.assertIn("Bố mẹ đã khóa TV rồi con!", self.ui)
+        self.assertIn("Phụ huynh đã khóa TV", self.ui)
 
     def test_compact_panel_only_under_ingress(self):
         # HA panel gets compact type; TV page keeps large type.
@@ -279,12 +280,12 @@ class TestUiRelativeApiPaths(unittest.TestCase):
         self.assertIn("body.compact { --btn-h:42px; --fs:15px;", self.ui)
 
     def test_lock_screen_fits_one_screen_with_bg_image(self):
-        self.assertIn('`url("lock-bg.svg?r=${data.lock_reason || "quota"}`',
+        # v0.5.0: drawn gradient/decor by default, custom photo cover.
+        self.assertIn("body.lock-layout { height:100vh; overflow:hidden;",
                       self.ui)
-        self.assertIn("body.locked { background-size:cover;", self.ui)
-        self.assertIn("height:100vh; overflow:hidden;", self.ui)
-        # Message lives in the image, not duplicated as HTML text.
-        self.assertIn("body.locked #lock-message { display:none; }", self.ui)
+        self.assertIn("background-size:cover;", self.ui)
+        self.assertIn('id="lock-decor"', self.ui)
+        self.assertNotIn("lock-bg.svg", self.ui)
 
     def test_lock_message_setting_in_form(self):
         self.assertIn('id="set-lock-message"', self.ui)
@@ -446,7 +447,7 @@ class TestRemotePinEntry(unittest.TestCase):
         self.assertNotIn("btn-show-pad", self.ui)
         self.assertNotIn("show-pad", self.ui)
         self.assertIn(
-            "Bấm OK chuột bay một lần rồi nhập PIN bằng phím số", self.ui)
+            "bấm OK chuột bay một lần rồi nhập PIN", self.ui)
         # Whole lock screen is the click target: capture-phase pointer
         # handlers + preventDefault so focus sticks in the PIN field.
         self.assertIn(
@@ -797,8 +798,8 @@ class TestPinInputFocus(unittest.TestCase):
         self.assertIn('<div id="pin-display" tabindex="-1"', self.ui)
         self.assertNotIn('id="pin-input"', self.ui)
         self.assertNotIn('id="pin-capture"', self.ui)
-        self.assertIn("#pin-display { font-size:52px;", self.ui)
-        self.assertIn('$("pin-display").textContent = pin ? "●".repeat(pin.length)',
+        self.assertIn("#pin-display { font-size:34px;", self.ui)
+        self.assertIn('"●".repeat(pin.length) + "○".repeat(slots - pin.length)',
                       self.ui)
 
     def test_focused_when_pin_screen_appears_and_refocused(self):
@@ -954,8 +955,8 @@ class TestResetBonusAndUi017(unittest.TestCase):
     def test_light_dark_follows_system(self):
         self.assertIn("@media (prefers-color-scheme: light)", self.ui)
         self.assertIn("background:var(--bg)", self.ui)
-        # Lock screen stays dark/red readable in both schemes.
-        self.assertIn("body.locked { background:#8f0f0f; color:#fff; }",
+        # Lock screen keeps its own blue gradient in both schemes.
+        self.assertIn("body.lock-layout { height:100vh; overflow:hidden;",
                       self.ui)
 
 
@@ -988,8 +989,7 @@ class TestResetDayAndAnyKeyPin(unittest.TestCase):
         ui = (Path(__file__).resolve().parents[1] / "app" / "ui.html") \
             .read_text(encoding="utf-8")
         # Pad visible immediately; hint states the one-click flow.
-        self.assertIn(
-            "Bấm OK chuột bay một lần rồi nhập PIN bằng phím số", ui)
+        self.assertIn("bấm OK chuột bay một lần rồi nhập PIN", ui)
         self.assertNotIn("btn-show-pad", ui)
         # Any-key kept as a bonus path: a key arriving while focus is
         # nowhere focuses the PIN field, a digit counts as digit one.
@@ -1231,8 +1231,8 @@ class TestSsapAutoClick(unittest.TestCase):
         self.assertIn('id="btn-ssap-pair"', ui)
         self.assertIn('action("ssap_pair")', ui)
         self.assertIn('action("ssap_test_click")', ui)
-        self.assertIn("data.auto_click", ui)
-        self.assertIn("Nhập PIN bằng phím số trên remote", ui)
+        self.assertIn('"ssap_paired": ENGINE.ssap_paired()', server)
+        self.assertIn("Đã ghép Home Assistant.", ui)
         # Auto-click only while locked with browser in foreground.
         self.assertIn("foreground != guard.LOCK_BROWSER_APP", server)
         self.assertIn("still_locked", server)
@@ -1465,9 +1465,83 @@ class TestCustomLockBackground(unittest.TestCase):
         self.assertIn('api("api/lock-bg/delete", {})', self.ui)
         self.assertIn("show(\"bg-card\", !!data.ingress)", self.ui)
         self.assertIn("`custom:${data.lock_bg_version || 0}`", self.ui)
-        self.assertIn("probe.onerror", self.ui)  # fallback to SVG
-        self.assertIn("body.locked.custom-bg::before", self.ui)
-        self.assertIn("data.lock_message || lockText", self.ui)
+        self.assertIn("probe.onerror", self.ui)  # fallback to decor
+        self.assertIn("body.lock-layout.custom-bg::before", self.ui)
+        self.assertIn("data.lock_message_custom", self.ui)
+
+
+class TestLockScreenRedesign050(unittest.TestCase):
+    """v0.5.0: lock screen after the parent's reference photo — info
+    left, PIN card right, countdowns, no Về Home escape button, SSAP
+    centre click lands on empty background."""
+
+    @classmethod
+    def setUpClass(cls):
+        root = Path(__file__).resolve().parents[1]
+        cls.ui = (root / "app" / "ui.html").read_text(encoding="utf-8")
+        cls.server = (root / "app" / "server.py").read_text(encoding="utf-8")
+
+    def test_layout_pieces_present(self):
+        for frag in ('id="lock-screen"', 'id="lock-brand"', 'id="lock-app"',
+                     'id="lock-pill-text"', "DÀNH CHO PHỤ HUYNH",
+                     'id="lock-title"', 'id="cd-session-value"',
+                     'id="cd-day-value"', "Phiên này còn", "Hôm nay còn",
+                     'id="lock-reopen"', "Mã PIN phụ huynh",
+                     'id="pin-status"', 'id="lock-footer"',
+                     "Di chuyển", "Xóa số"):
+            self.assertIn(frag, self.ui)
+
+    def test_no_home_escape_button(self):
+        self.assertNotIn("Về Home", self.ui)
+
+    def test_titles_per_reason_and_sleep_reopen(self):
+        for frag in ("Hết giờ xem lần này rồi", "Hết giờ xem hôm nay rồi",
+                     "Đến giờ đi ngủ rồi", "Phụ huynh đã khóa TV",
+                     "Mở lại lúc ${data.sleep_end}",
+                     "`Đang khóa · ${reasonShort}`"):
+            self.assertIn(frag, self.ui)
+
+    def test_pad_order_and_yellow_focus(self):
+        self.assertIn('for (const d of "123456789")', self.ui)
+        self.assertIn('padClear.textContent = "Xóa"', self.ui)
+        self.assertIn('padOk.textContent = "OK"', self.ui)
+        self.assertIn("grid-template-columns:repeat(3, 1fr)", self.ui)
+        self.assertIn("#pin-pad button:focus { background:#f7d774;", self.ui)
+        # No input anywhere on the lock screen (virtual keyboard).
+        lock_html = self.ui[self.ui.index('id="lock-screen"'):
+                            self.ui.index('id="main-view"')]
+        self.assertNotIn("<input", lock_html)
+
+    def test_countdown_formatting_and_ticker(self):
+        self.assertIn("function fmtCountdown(seconds)", self.ui)
+        self.assertIn("setInterval(renderCountdowns, 1000);", self.ui)
+        self.assertIn("data.session_remaining_seconds", self.ui)
+        self.assertIn("data.daily_remaining_seconds", self.ui)
+        # Session countdown hidden when the session limit is off.
+        self.assertIn('show("cd-session", countdownBase.session !== null);',
+                      self.ui)
+
+    def test_status_payload_lock_fields_no_secrets(self):
+        for frag in ('"session_remaining_seconds":', 
+                     '"daily_remaining_seconds":', '"sleep_end":',
+                     '"last_app":', '"last_source":',
+                     '"ssap_paired": ENGINE.ssap_paired()',
+                     '"lock_message_custom":'):
+            self.assertIn(frag, self.server)
+        self.assertNotIn('"client_key":', self.server)
+
+    def test_centre_click_lands_on_empty_background(self):
+        # SSAP clicks (960,540) on 1920x1080. Info column capped at
+        # 820px starting at 4vw=77px ends at 897px < 960; PIN card is
+        # the 470px right column ending at 4vw from the right, so it
+        # starts at 1920-77-470=1373px > 960. Centre is decor only.
+        self.assertIn("#lock-info { max-width:820px;", self.ui)
+        self.assertIn("grid-template-columns:minmax(0,1fr) 470px;", self.ui)
+        self.assertIn("padding:0 4vw;", self.ui)
+        self.assertLess(1920 * 0.04 + 820, 960)
+        self.assertGreater(1920 - 1920 * 0.04 - 470, 960)
+        # Click-anywhere still only focuses the PIN dots.
+        self.assertIn("function activatePinFromPointer(ev)", self.ui)
 
 
 class TestStripBgMetadata(unittest.TestCase):
