@@ -142,6 +142,7 @@ class Engine:
                             "last_click_at": 0.0}
         self._ssap_generation = 0
         self._ssap_last_schedule = 0.0
+        self._ssap_worker_generation = 0  # generation of live worker, 0=none
 
     # -- TV actions ------------------------------------------------------
     def _webostv(self, command: str, payload: dict):
@@ -191,50 +192,105 @@ class Engine:
         the page gains focus and remote digits reach the PIN field.
         No-op unless tv_host is set and pairing is done (v0.2.0
         behaviour otherwise). Throttled so watchdog relaunches do not
-        click-spam; the worker re-checks locked+browser before firing,
-        so an unlock/app change in the meantime cancels the click."""
+        click-spam; a live worker is never superseded (it keeps waiting
+        for the browser to reach the foreground), and the manual test
+        click does not touch this throttle, so testing right before a
+        real lock cannot swallow the lock's own click."""
         if not self.ssap_paired():
+            return
+        if self._ssap_worker_generation:
+            print("[tv_guard] ssap auto-click already waiting "
+                  f"(generation {self._ssap_worker_generation}), "
+                  "not scheduling another", flush=True)
             return
         now_mono = time.monotonic()
         if now_mono - self._ssap_last_schedule < 8:
+            print("[tv_guard] ssap auto-click throttled "
+                  f"({now_mono - self._ssap_last_schedule:.1f}s since "
+                  "last schedule)", flush=True)
             return
         self._ssap_last_schedule = now_mono
         self._ssap_generation += 1
         generation = self._ssap_generation
+        self._ssap_worker_generation = generation
+        print(f"[tv_guard] ssap auto-click scheduled "
+              f"(generation {generation})", flush=True)
         threading.Thread(target=self._auto_click_worker,
                          args=(generation,), daemon=True).start()
 
-    def _auto_click_worker(self, generation: int):
-        time.sleep(1.8)  # let the lock page load and take foreground
-        for attempt in range(2):
-            with self.store.lock:
-                still_locked = bool(self.store.state.get("locked"))
-                foreground = self.store.state.get("current_app", "")
-                key = self.store.state.get("ssap_client_key")
-            if generation != self._ssap_generation or not still_locked \
-                    or foreground != guard.LOCK_BROWSER_APP or not key:
-                return  # unlocked / app changed / superseded: no click
-            try:
-                new_key = ssap.send_center_click(
-                    str(self.options.get("tv_host")).strip(), key)
-            except Exception as exc:  # silent fallback to manual click
-                self.ssap_status["last_click_ok"] = False
-                self.ssap_status["last_error"] = str(exc)[:200]
-                print(f"[tv_guard] ssap auto-click failed: {exc}",
-                      flush=True)
-                if attempt == 0:
-                    time.sleep(2.0)
+    def _auto_click_worker(self, generation: int, poll_seconds: float = 1.0,
+                           timeout_seconds: float = 20.0,
+                           initial_delay: float = 1.8,
+                           sleep=time.sleep, monotonic=time.monotonic):
+        """Wait for the lock page to actually reach the foreground,
+        then send the pointer-activation sequence.
+
+        current_app only refreshes on the ~5s HA poll, so at the old
+        fixed 1.8s check it still showed the pre-lock app and the
+        worker silently cancelled itself (v0.3.1 real-TV result: test
+        click moved the cursor, lock screen never did). Now poll
+        every second for up to timeout_seconds: browser foreground +
+        still locked -> click; unlocked -> cancel at once; anything
+        else -> keep waiting. Every branch logs."""
+        try:
+            sleep(initial_delay)  # let the lock page start loading
+            deadline = monotonic() + timeout_seconds
+            attempts = 0
+            while True:
+                with self.store.lock:
+                    still_locked = bool(self.store.state.get("locked"))
+                    foreground = self.store.state.get("current_app", "")
+                    key = self.store.state.get("ssap_client_key")
+                if generation != self._ssap_generation:
+                    print("[tv_guard] ssap auto-click cancelled: "
+                          "superseded", flush=True)
+                    return
+                if not still_locked:
+                    print("[tv_guard] ssap auto-click cancelled: "
+                          "unlocked", flush=True)
+                    return
+                if not key:
+                    print("[tv_guard] ssap auto-click cancelled: "
+                          "no client-key", flush=True)
+                    return
+                if foreground != guard.LOCK_BROWSER_APP:
+                    remaining = deadline - monotonic()
+                    if remaining <= 0:
+                        print("[tv_guard] ssap auto-click timeout: "
+                              f"foreground={foreground or '(none)'} "
+                              f"after {timeout_seconds:.0f}s, no click",
+                              flush=True)
+                        return
+                    print("[tv_guard] ssap auto-click waiting "
+                          f"foreground={foreground or '(none)'}",
+                          flush=True)
+                    sleep(min(poll_seconds, remaining))
                     continue
+                try:
+                    new_key = ssap.send_center_click(
+                        str(self.options.get("tv_host")).strip(), key)
+                except Exception as exc:  # fallback to manual click
+                    self.ssap_status["last_click_ok"] = False
+                    self.ssap_status["last_error"] = str(exc)[:200]
+                    print(f"[tv_guard] ssap auto-click failed: {exc}",
+                          flush=True)
+                    attempts += 1
+                    if attempts >= 2:
+                        return
+                    sleep(2.0)
+                    continue  # re-check locked/foreground before retry
+                with self.store.lock:
+                    if new_key and new_key != key:
+                        self.store.state["ssap_client_key"] = new_key
+                        self.store.save()
+                self.ssap_status.update(last_click_ok=True, last_error="",
+                                        last_click_at=time.time())
+                print("[tv_guard] ssap pointer activation sent: "
+                      + ssap.activation_log_line(), flush=True)
                 return
-            with self.store.lock:
-                if new_key and new_key != key:
-                    self.store.state["ssap_client_key"] = new_key
-                    self.store.save()
-            self.ssap_status.update(last_click_ok=True, last_error="",
-                                    last_click_at=time.time())
-            print("[tv_guard] ssap pointer activation sent: "
-                  + ssap.activation_log_line(), flush=True)
-            return
+        finally:
+            if self._ssap_worker_generation == generation:
+                self._ssap_worker_generation = 0
 
     def start_pairing(self) -> str:
         """Kick off SSAP pairing in a thread (TV shows accept prompt).
