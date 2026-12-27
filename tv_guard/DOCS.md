@@ -114,7 +114,12 @@ phiên mới** (chống trẻ tắt/bật để lách), và ngồi chờ ở tra
 5 phút thì phiên mới bắt đầu (hạn mức ngày vẫn chặn). Muốn "tắt là phiên
 mới ngay" thì đặt ngưỡng 1 phút, đổi lại trẻ tắt/bật chờ 1 phút là lách
 được hạn mức phiên. Hạn mức ngày luôn cộng dồn mọi lần xem trong ngày
-dù phiên reset bao nhiêu lần.
+dù phiên reset bao nhiêu lần. Hết quota phiên, bố mẹ nhập PIN rồi bấm
+**Mở khóa** (trên TV, panel, hay API/script) thì phiên mới bắt đầu ngay
+với trọn hạn mức phiên; nếu hạn mức ngày cũng đã hết thì TV khóa lại
+theo lý do hết giờ ngày, cần thưởng thêm phút hoặc đặt lại bộ đếm hôm
+nay. Mở khóa khi phiên chưa hết (khóa thủ công/giờ ngủ) không reset
+phiên đang dở.
 
 ## Lưu ý
 

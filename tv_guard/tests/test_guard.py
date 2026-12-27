@@ -661,6 +661,55 @@ class TestSessionLimit(unittest.TestCase):
         self.assertAlmostEqual(
             guard.session_remaining_minutes(s, st, at(28, 10).date()), 10)
 
+    def test_unlock_after_session_expiry_starts_fresh_session(self):
+        s, st = self.session_settings()
+        guard.tick(s, st, at(28, 10), "playing",
+                   "youtube.leanback.v4", "", 30 * 60)
+        self.assertTrue(st["locked"])
+        self.assertEqual(st["lock_reason"], "session")
+        # PIN + Unlock: fresh session, daily keeps accumulating.
+        reset = guard.manual_unlock(st, s, at(28, 10).date(),
+                                    at(28, 10).timestamp())
+        self.assertTrue(reset)
+        self.assertFalse(st["locked"])
+        self.assertEqual(st["session_used_seconds"], 0)
+        self.assertEqual(st["used_seconds"], 30 * 60)
+        # Next ticks count into the new session, no immediate re-lock.
+        actions = guard.tick(s, st, at(28, 10, 1), "playing",
+                             "youtube.leanback.v4", "", 10 * 60)
+        self.assertNotIn("lock", actions)
+        self.assertFalse(st["locked"])
+        self.assertEqual(st["session_used_seconds"], 10 * 60)
+        self.assertEqual(st["used_seconds"], 40 * 60)
+
+    def test_unlock_with_daily_exhausted_relocks_as_quota(self):
+        s, st = self.session_settings()
+        s["weekday_limit_minutes"] = 60
+        st["used_seconds"] = 75 * 60
+        st["session_used_seconds"] = 30 * 60
+        guard.tick(s, st, at(28, 10), "playing", "netflix", "", 0)
+        self.assertEqual(st["lock_reason"], "quota")
+        reset = guard.manual_unlock(st, s, at(28, 10).date(),
+                                    at(28, 10).timestamp())
+        self.assertTrue(reset)  # session still resets...
+        self.assertEqual(st["session_used_seconds"], 0)
+        # ...but the daily limit is untouched: re-locks as quota.
+        actions = guard.tick(s, st, at(28, 10, 1), "playing",
+                             "netflix", "", 60)
+        self.assertIn("lock", actions)
+        self.assertEqual(st["lock_reason"], "quota")
+
+    def test_unlock_before_session_expiry_keeps_session(self):
+        s, st = self.session_settings()
+        guard.tick(s, st, at(28, 10), "playing",
+                   "youtube.leanback.v4", "", 10 * 60)
+        guard.manual_lock(st)
+        reset = guard.manual_unlock(st, s, at(28, 10).date(),
+                                    at(28, 10).timestamp())
+        self.assertFalse(reset)
+        self.assertFalse(st["locked"])
+        self.assertEqual(st["session_used_seconds"], 10 * 60)
+
     def test_bonus_must_cover_both_limits_to_unlock(self):
         s, st = self.session_settings()
         s["weekday_limit_minutes"] = 60

@@ -13,7 +13,7 @@ import time
 from datetime import date, datetime, timedelta
 from xml.sax.saxutils import escape as xml_escape
 
-VERSION = "0.4.0"
+VERSION = "0.4.1"
 
 DEFAULT_SETTINGS = {
     "enabled": True,
@@ -495,11 +495,32 @@ def manual_lock(state: dict) -> None:
     state["lock_reason"] = "manual"
 
 
-def manual_unlock(state: dict) -> None:
+def manual_unlock(state: dict, settings: dict | None = None,
+                  day: date | None = None, now_epoch: float = 0.0) -> bool:
+    """Parent unlock (PIN on TV, panel, or API/script).
+
+    If the session limit was already exhausted, unlocking starts a
+    fresh session: the session counter resets to 0 at unlock time so
+    the new session gets its full allowance instead of re-locking on
+    the next tick (the pre-0.4.1 behaviour). The daily counter is
+    untouched — if the daily limit is also exhausted the next tick
+    re-locks with reason "quota" and the parent must grant bonus or
+    reset the day. Unlocking before the session expires (manual or
+    sleep lock mid-session) does NOT reset the session.
+
+    Returns True when a fresh session was started."""
+    session_reset = False
+    if settings is not None and day is not None:
+        remaining = session_remaining_minutes(settings, state, day)
+        if remaining is not None and remaining <= 0:
+            state["session_used_seconds"] = 0.0
+            state["session_last_counted_epoch"] = float(now_epoch or 0.0)
+            session_reset = True
     state["locked"] = False
     state["lock_reason"] = ""
     state["warned_10"] = False
     state["warned_2"] = False
+    return session_reset
 
 
 def should_return_on_disable(was_locked: bool, locked_after: bool,
