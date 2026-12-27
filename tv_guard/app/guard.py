@@ -13,7 +13,7 @@ import time
 from datetime import date, datetime, timedelta
 from xml.sax.saxutils import escape as xml_escape
 
-VERSION = "0.1.7"
+VERSION = "0.1.8"
 
 DEFAULT_SETTINGS = {
     "enabled": True,
@@ -36,7 +36,7 @@ DEFAULT_SETTINGS = {
     # Foreground app_ids that never count and never get locked away from.
     # The lock page lives in the browser, so the browser must be excluded
     # or the watchdog would fight itself.
-    "excluded_apps": ["com.webos.app.browser"],
+    "excluded_apps": ["com.webos.app.browser", "com.quangtienhn.tvguard"],
     # Sources (HDMI inputs etc.) that never count, e.g. ["HDMI 2"].
     "excluded_sources": [],
     # Which apps count toward the limits:
@@ -64,6 +64,10 @@ TV_OFF_STATES = {"off", "unavailable", "unknown", "standby", ""}
 # The lock page lives in the webOS browser; it is the one foreground app
 # that never counts as escaping the lock.
 LOCK_BROWSER_APP = "com.webos.app.browser"
+# Native TV Guard app (webos-app/): the lock screen lives there when
+# launch_mode=ipk, so it is excluded exactly like the browser.
+NATIVE_APP_ID = "com.quangtienhn.tvguard"
+LOCK_APPS = {LOCK_BROWSER_APP, NATIVE_APP_ID}
 
 
 def resolve_host_port(option_port, supervisor_payload, container_port=8765):
@@ -274,7 +278,8 @@ def parent_active(state: dict, now_epoch: float) -> bool:
 def is_counted(settings: dict, tv_state: str, app_id: str, source: str) -> bool:
     if (tv_state or "").lower() in TV_OFF_STATES:
         return False
-    if app_id and app_id in settings.get("excluded_apps", []):
+    if app_id and (app_id in LOCK_APPS
+                   or app_id in settings.get("excluded_apps", [])):
         return False
     if source and source in settings.get("excluded_sources", []):
         return False
@@ -292,7 +297,7 @@ SEEN_APPS_CAP = 30
 def record_seen(state: dict, app_id: str, source: str, now_epoch: float) -> None:
     """Remember a foreground app/source for the settings checkbox list.
     The lock-page browser is never recorded (it must stay excluded)."""
-    if app_id == LOCK_BROWSER_APP:
+    if app_id in LOCK_APPS:
         return
     key = app_id or (f"source:{source}" if source else "")
     if not key:
@@ -344,7 +349,7 @@ def tick(settings: dict, state: dict, now: datetime, tv_state: str,
     counted = is_counted(settings, tv_state, app_id, source)
     if tv_on:
         record_seen(state, app_id, source, now_epoch)
-    if counted and app_id != LOCK_BROWSER_APP:
+    if counted and app_id not in LOCK_APPS:
         state["last_app"] = app_id or ""
         state["last_source"] = source or ""
 
@@ -417,7 +422,7 @@ def tick(settings: dict, state: dict, now: datetime, tv_state: str,
     #   lock-page browser itself.
     if was_locked and state.get("locked") and tv_on:
         if state.get("lock_reason") == "manual":
-            escaped = app_id != LOCK_BROWSER_APP and bool(app_id or source)
+            escaped = app_id not in LOCK_APPS and bool(app_id or source)
         else:
             escaped = counted
         if escaped:
@@ -449,6 +454,26 @@ def reset_bonus(state: dict) -> None:
     state["bonus_minutes"] = 0
     state["warned_10"] = False
     state["warned_2"] = False
+
+
+def reset_day(state: dict) -> bool:
+    """Reset today's counters (daily + session + bonus) to zero.
+
+    A quota/session lock lifts (returns True so the caller can send the
+    TV back to the last app and unmute); a manual or sleep lock stays —
+    resetting counters must not override a direct parent order or
+    bedtime."""
+    state["used_seconds"] = 0.0
+    state["session_used_seconds"] = 0.0
+    state["session_last_counted_epoch"] = 0.0
+    state["bonus_minutes"] = 0
+    state["warned_10"] = False
+    state["warned_2"] = False
+    if state.get("locked") and state.get("lock_reason") in ("quota", "session"):
+        state["locked"] = False
+        state["lock_reason"] = ""
+        return True
+    return False
 
 
 def start_parent_mode(state: dict, now_epoch: float, hours: float = 2.0) -> None:
@@ -483,7 +508,7 @@ def return_target(state: dict):
     source = str(state.get("last_source") or "")
     if source.upper().startswith("HDMI"):
         return ("source", source)
-    if app and app != LOCK_BROWSER_APP:
+    if app and app not in LOCK_APPS:
         return ("app", app)
     if source:
         return ("source", source)
@@ -546,6 +571,22 @@ def build_lock_url(host: str, port: int, now_epoch: float) -> str:
     if not host:
         return ""
     return f"http://{host}:{port}/lock?v={VERSION}&t={int(now_epoch)}"
+
+
+def build_native_launch(app_id: str, host: str, port: int,
+                        lock_reason: str = "") -> dict | None:
+    """system.launcher/launch payload for the native TV Guard app.
+
+    The app reads params.server (add-on base URL on the LAN) from its
+    launch params, so it needs no manual address entry when launched
+    by a lock. Returns None when the LAN host is not configured."""
+    host = (host or "").strip()
+    app_id = (app_id or "").strip() or NATIVE_APP_ID
+    if not host:
+        return None
+    return {"id": app_id,
+            "params": {"server": f"http://{host}:{port}",
+                       "lock_reason": lock_reason or ""}}
 
 
 # ---------------------------------------------------------------- PIN / auth

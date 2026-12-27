@@ -28,6 +28,7 @@ DEFAULT_OPTIONS = {
     "ha_lan_host": "",
     "api_secret": "",
     "launch_mode": "launcher_open",
+    "native_app_id": guard.NATIVE_APP_ID,
     "tv_port": 0,
 }
 
@@ -151,6 +152,24 @@ class Engine:
             self.options.get("ha_lan_host"), self.host_port, time.time())
 
     def show_lock_page(self):
+        if self.options.get("launch_mode") == "ipk":
+            with self.store.lock:
+                reason = self.store.state.get("lock_reason", "")
+                message = guard.lock_message_text(
+                    self.store.settings, reason)
+            payload = guard.build_native_launch(
+                self.options.get("native_app_id"),
+                self.options.get("ha_lan_host"), self.host_port, reason)
+            if payload is None:
+                print("[tv_guard] ha_lan_host empty: cannot launch "
+                      "native lock app", flush=True)
+                self.toast(message)
+                return
+            self._webostv("system.launcher/launch", payload)
+            self.ha.call_service("media_player", "volume_mute", {
+                "entity_id": self.options["tv_entity"],
+                "is_volume_muted": True})
+            return
         url = self.lock_url()
         if not url:
             print("[tv_guard] ha_lan_host empty: cannot launch lock page", flush=True)
@@ -290,6 +309,11 @@ def is_ingress(handler: BaseHTTPRequestHandler) -> bool:
 
 
 def session_token(handler: BaseHTTPRequestHandler) -> str | None:
+    # Native TV app: cross-origin fetch cannot rely on the cookie
+    # (SameSite), so it sends the PIN-session token in a header.
+    header = handler.headers.get("X-TV-Guard-Session")
+    if header:
+        return header.strip()
     for part in (handler.headers.get("Cookie") or "").split(";"):
         if part.strip().startswith("tv_guard_session="):
             return part.strip().split("=", 1)[1]
@@ -318,6 +342,7 @@ def status_payload(handler: BaseHTTPRequestHandler) -> dict:
             "enabled": bool(s["enabled"]),
             "locked": bool(st["locked"]),
             "lock_reason": st["lock_reason"],
+            "lock_message": guard.lock_message_text(s, st["lock_reason"]),
             "parent_mode": guard.parent_active(st, now.timestamp()),
             "used_minutes": round(float(st["used_seconds"]) / 60.0, 1),
             "remaining_minutes": round(
@@ -372,6 +397,15 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", content_type)
         self.send_header("Cache-Control", "no-store")
+        # Native TV app runs from an app/file origin and calls this API
+        # cross-origin. LAN-only server; PIN auth is unchanged, CORS
+        # only lets the app read responses. Echo the Origin (never *)
+        # so credentialed requests work.
+        origin = self.headers.get("Origin")
+        if origin:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Access-Control-Allow-Credentials", "true")
+            self.send_header("Vary", "Origin")
         for key, value in (extra_headers or {}).items():
             self.send_header(key, value)
         self.end_headers()
@@ -389,6 +423,19 @@ class Handler(BaseHTTPRequestHandler):
             return json.loads(self.rfile.read(length).decode())
         except ValueError:
             return {}
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        origin = self.headers.get("Origin")
+        if origin:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Access-Control-Allow-Credentials", "true")
+            self.send_header("Vary", "Origin")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers",
+                         "Content-Type, X-TV-Guard-Session")
+        self.send_header("Access-Control-Max-Age", "86400")
+        self.end_headers()
 
     def do_GET(self):
         # Ignore the query string: the lock URL is cache-busted per launch
@@ -420,7 +467,7 @@ class Handler(BaseHTTPRequestHandler):
             STORE.save()
         if result == "ok":
             token = SESSIONS.create()
-            self._json(200, {"ok": True}, {
+            self._json(200, {"ok": True, "token": token}, {
                 "Set-Cookie": f"tv_guard_session={token}; HttpOnly; Path=/; "
                               f"Max-Age={guard.SESSION_IDLE_SECONDS}; SameSite=Lax"})
         elif result == "locked_out":
@@ -466,6 +513,8 @@ class Handler(BaseHTTPRequestHandler):
                 guard.add_bonus(st, minutes, s, now.date())
             elif action == "reset_bonus":
                 guard.reset_bonus(st)
+            elif action == "reset_day":
+                guard.reset_day(st)
             elif action == "parent2h":
                 guard.start_parent_mode(st, now.timestamp(), 2.0)
             elif action == "parent_off":
@@ -512,7 +561,7 @@ class Handler(BaseHTTPRequestHandler):
             # Bonus/parent/manual unlock that actually lifts a lock sends
             # the TV back to what was playing (and unmutes). Bonus while
             # not locked must not yank the screen away from anyone.
-            if action in ("bonus", "bonus15", "parent2h", "unlock") \
+            if action in ("bonus", "bonus15", "parent2h", "unlock", "reset_day") \
                     and was_locked and not st.get("locked"):
                 return_state = dict(st)
             STORE.save()

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.1.8
+
+- **App webOS native (`webos-app/`, đóng gói `.ipk`)**: màn hình khóa
+  chạy ngay trên TV, nhận phím số remote trực tiếp — trình duyệt webOS
+  đã kiểm chứng 3 lần (0.1.5/0.1.6/0.1.7) là không cấp phím số cho trang
+  khi chưa di chuột bấm trước. Cài app lên TV (root/Homebrew Channel,
+  Dev Manager hoặc Developer Mode), đặt `launch_mode: ipk` trong
+  Configuration của add-on; chưa cài app thì giữ `launcher_open` như cũ.
+  App tự nhận địa chỉ add-on qua launch params. Hướng dẫn:
+  `webos-app/README.md`. **Chưa cài thử trên TV thật.**
+- **Nút Mở khóa màu xanh lá đậm**, khác hẳn hàng nút thưởng xanh dương.
+- **Focus nút nhấp nháy chậm** (đổi độ sáng + quầng vàng ~1.2s) khi di
+  chuyển bằng remote, tôn trọng `prefers-reduced-motion`.
+- **Đặt lại bộ đếm hôm nay**: phút ngày + phút phiên + giờ thưởng về 0,
+  có xác nhận; khóa hết giờ/phiên thì mở khóa + quay lại app + tắt
+  mute, khóa thủ công/giờ ngủ chỉ reset số, không tự mở.
+- API: CORS cho app native (origin được echo, không dùng `*`), PIN trả
+  token phiên cho header `X-TV-Guard-Session` (cookie không qua được
+  cross-origin), status thêm `lock_message`.
+
 ## 0.1.7
 
 - **PIN trên TV, thử hướng mạnh hơn**: ô nhập PIN nay là ô hiển thị thật

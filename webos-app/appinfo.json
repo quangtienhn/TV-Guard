@@ -1,0 +1,14 @@
+{
+  "bgColor": "#5f0a0a",
+  "disableBackHistoryAPI": true,
+  "icon": "icon.png",
+  "id": "com.quangtienhn.tvguard",
+  "largeIcon": "largeIcon.png",
+  "main": "index.html",
+  "resolution": "1920x1080",
+  "title": "TV Guard",
+  "type": "web",
+  "vendor": "quangtienhn",
+  "version": "0.1.8",
+  "requiredACG": []
+}

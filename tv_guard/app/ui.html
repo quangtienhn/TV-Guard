@@ -31,8 +31,22 @@
   button { background:#1f6feb; color:#fff; cursor:pointer; }
   button.secondary { background:var(--btn2); color:var(--btn2-fg); }
   button.danger { background:#c62828; }
+  /* Unlock is dark green, clearly different from the blue bonus row. */
+  button.unlock { background:#1b7a43; color:#fff; font-weight:700; }
+  /* Remote focus must be obvious from across the room: background
+     colour change + slow pulse, not just a border. */
+  @keyframes focus-pulse {
+    0%, 100% { filter:brightness(1); box-shadow:0 0 0 4px rgba(255,213,79,.85); }
+    50% { filter:brightness(1.45); box-shadow:0 0 0 9px rgba(255,213,79,.35); }
+  }
   button:focus, input:focus, select:focus {
-    outline:none; border-color:#ffd54f; box-shadow:0 0 0 4px rgba(255,213,79,.5); }
+    outline:none; border-color:#ffd54f;
+    animation:focus-pulse 1.2s ease-in-out infinite; }
+  @media (prefers-reduced-motion: reduce) {
+    button:focus, input:focus, select:focus { animation:none;
+      filter:brightness(1.35);
+      box-shadow:0 0 0 6px rgba(255,213,79,.8); }
+  }
   label { display:block; margin:14px 0 4px; }
   input[type=number], input[type=time], input[type=text], input[type=password],
   select { background:var(--input-bg); color:var(--input-fg); }
@@ -134,9 +148,10 @@
       <div class="big" id="status-line">Đang tải…</div>
       <div class="muted" id="status-detail"></div>
       <div>
-        <button id="btn-unlock" class="hidden">🔓 Mở khóa</button>
+        <button id="btn-unlock" class="unlock hidden">🔓 Mở khóa</button>
         <span id="bonus-buttons"></span>
         <button id="btn-reset-bonus" class="secondary">↩ Đặt lại giờ thưởng</button>
+        <button id="btn-reset-day" class="secondary">🧹 Đặt lại bộ đếm hôm nay</button>
         <button id="btn-parent">👔 Bố mẹ xem 2 giờ</button>
         <button id="btn-parent-off" class="secondary">Tắt chế độ bố mẹ</button>
         <button id="btn-lock" class="danger">🔒 Khóa ngay</button>
@@ -186,7 +201,7 @@
         <input type="text" class="wide" id="set-lock-message" maxlength="200"></label>
       <div>
         <button id="btn-save-settings">💾 Lưu cài đặt</button>
-        <button id="btn-reset-usage" class="secondary">Đặt lại phút đã xem hôm nay</button>
+        <button id="btn-reset-usage" class="secondary">🧹 Đặt lại bộ đếm hôm nay</button>
       </div>
     </div>
   </section>
@@ -409,7 +424,14 @@ function renderSeenApps(data) {
 }
 $("btn-enabled").onclick = () =>
   action("set_enabled", {enabled: !(lastStatus && lastStatus.enabled)});
-$("btn-reset-usage").onclick = () => action("reset_usage");
+function resetDay() {
+  if (confirm("Đặt lại bộ đếm hôm nay về 0? Phút đã xem, phút phiên này " +
+              "và giờ thưởng đều về 0. Khóa thủ công/giờ ngủ vẫn giữ.")) {
+    action("reset_day");
+  }
+}
+$("btn-reset-day").onclick = resetDay;
+$("btn-reset-usage").onclick = resetDay;
 $("btn-set-pin").onclick = async () => {
   await action("set_pin", {
     current_pin: $("pin-current").value, new_pin: $("pin-new").value});

@@ -450,7 +450,7 @@ class TestRemotePinEntry(unittest.TestCase):
     def test_bonus_return_wiring_in_server(self):
         self.assertIn("def return_to_last_app", self.server)
         self.assertIn('"is_volume_muted": False', self.server)
-        self.assertIn('action in ("bonus", "bonus15", "parent2h", "unlock")',
+        self.assertIn('action in ("bonus", "bonus15", "parent2h", "unlock", "reset_day")',
                       self.server)
         self.assertIn("was_locked and not st.get(\"locked\")", self.server)
 
@@ -818,3 +818,79 @@ class TestResetBonusAndUi017(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestResetDayAndNativeApp(unittest.TestCase):
+    def test_reset_day_unlocks_quota_and_session(self):
+        for reason in ("quota", "session"):
+            s, st = fresh()
+            st.update(used_seconds=3600, session_used_seconds=1800,
+                      bonus_minutes=15, locked=True, lock_reason=reason)
+            self.assertTrue(guard.reset_day(st))
+            self.assertEqual((st["used_seconds"], st["session_used_seconds"],
+                              st["bonus_minutes"]), (0.0, 0.0, 0))
+            self.assertFalse(st["locked"])
+
+    def test_reset_day_keeps_manual_and_sleep_lock(self):
+        for reason in ("manual", "sleep"):
+            s, st = fresh()
+            st.update(used_seconds=600, bonus_minutes=10,
+                      locked=True, lock_reason=reason)
+            self.assertFalse(guard.reset_day(st))
+            self.assertEqual(st["used_seconds"], 0.0)
+            self.assertTrue(st["locked"])
+            self.assertEqual(st["lock_reason"], reason)
+
+    def test_native_app_never_counted_or_enforced(self):
+        s, st = fresh()
+        guard.tick(s, st, at(28, 10), "playing", guard.NATIVE_APP_ID, "", 60)
+        self.assertEqual(st["used_seconds"], 0)
+        self.assertEqual(st["last_app"], "")
+        self.assertNotIn(guard.NATIVE_APP_ID, st["seen_apps"])
+        guard.manual_lock(st)
+        actions = guard.tick(s, st, at(28, 10, 1), "playing",
+                             guard.NATIVE_APP_ID, "", 5)
+        self.assertNotIn("enforce_lock", actions)
+
+    def test_native_launch_payload(self):
+        payload = guard.build_native_launch(
+            "", "192.168.1.105", 8766, "quota")
+        self.assertEqual(payload, {
+            "id": "com.quangtienhn.tvguard",
+            "params": {"server": "http://192.168.1.105:8766",
+                       "lock_reason": "quota"}})
+        self.assertIsNone(guard.build_native_launch("", "", 8766))
+
+    def test_server_cors_and_ipk_wiring(self):
+        root = Path(__file__).resolve().parents[1]
+        server = (root / "app" / "server.py").read_text(encoding="utf-8")
+        self.assertIn("Access-Control-Allow-Origin", server)
+        self.assertIn("X-TV-Guard-Session", server)
+        self.assertIn('"reset_day"', server)
+        self.assertIn('launch_mode") == "ipk"', server)
+        config = (root / "config.yaml").read_text(encoding="utf-8")
+        self.assertIn("launcher_open|ipk", config)
+        self.assertIn("native_app_id: com.quangtienhn.tvguard", config)
+
+    def test_ui_unlock_colour_focus_pulse_reset_day(self):
+        ui = (Path(__file__).resolve().parents[1] / "app" / "ui.html") \
+            .read_text(encoding="utf-8")
+        self.assertIn("button.unlock { background:#1b7a43", ui)
+        self.assertIn('class="unlock hidden"', ui)
+        self.assertIn("@keyframes focus-pulse", ui)
+        self.assertIn("prefers-reduced-motion", ui)
+        self.assertIn("btn-reset-day", ui)
+        self.assertIn('action("reset_day")', ui)
+
+    def test_webos_app_source(self):
+        app = Path(__file__).resolve().parents[2] / "webos-app"
+        import json as _json
+        info = _json.loads((app / "appinfo.json").read_text(encoding="utf-8"))
+        self.assertEqual(info["id"], guard.NATIVE_APP_ID)
+        self.assertEqual(info["type"], "web")
+        self.assertEqual(info["main"], "index.html")
+        html = (app / "index.html").read_text(encoding="utf-8")
+        for needle in ("PalmSystem.launchParams", "webOSRelaunch",
+                       "X-TV-Guard-Session", "localStorage",
+                       "focus-pulse", "reset_day", "Mở khóa"):
+            self.assertIn(needle, html)
