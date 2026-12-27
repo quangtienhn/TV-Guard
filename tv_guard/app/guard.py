@@ -13,7 +13,7 @@ import time
 from datetime import date, datetime, timedelta
 from xml.sax.saxutils import escape as xml_escape
 
-VERSION = "0.3.2"
+VERSION = "0.4.0"
 
 DEFAULT_SETTINGS = {
     "enabled": True,
@@ -127,6 +127,11 @@ def default_state(today: date) -> dict:
         # client-key is a credential: /data only, never via API/log.
         "ssap_client_key": None,
         "ssap_paired_host": "",
+        # Custom lock background uploaded from the HA panel: file lives
+        # in /data/lock-bg-custom.<ext>; version bumps per upload/delete
+        # so the TV page cache-busts. Empty ext = default red SVG.
+        "lock_bg_ext": "",
+        "lock_bg_version": 0,
     }
 
 
@@ -534,6 +539,25 @@ def lock_message_text(settings: dict, lock_reason: str) -> str:
     if custom:
         return custom
     return LOCK_MESSAGES.get(lock_reason, LOCK_MESSAGES["quota"])
+
+
+LOCK_BG_MAX_BYTES = 8 * 1024 * 1024
+LOCK_BG_TYPES = {  # ext -> mime, sniffed from magic bytes only
+    "jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
+
+
+def detect_lock_bg_image(data: bytes):
+    """Sniff an uploaded lock background by magic bytes.
+
+    Returns (ext, mime) for JPEG/PNG/WebP, else None. The declared
+    Content-Type / filename from the browser is never trusted."""
+    if len(data) >= 3 and data[:3] == b"\xff\xd8\xff":
+        return "jpg", LOCK_BG_TYPES["jpg"]
+    if len(data) >= 8 and data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "png", LOCK_BG_TYPES["png"]
+    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "webp", LOCK_BG_TYPES["webp"]
+    return None
 
 
 def render_lock_svg(settings: dict, lock_reason: str) -> str:

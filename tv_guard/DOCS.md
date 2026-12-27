@@ -47,6 +47,21 @@ tự gửi cú click đó:
 Ghép nối/test click chỉ bấm được từ panel HA (ingress), không qua trang
 TV hay api_secret. Đổi IP TV thì sửa `tv_host` và ghép nối lại.
 
+Từ 0.4.0 ô PIN trên màn hình khóa không còn là phần tử nhập liệu
+(`<input>`) nữa — PIN hiện dạng chấm trên một khối chữ và phím số
+remote được trang nhận trực tiếp — nên bàn phím ảo của webOS không
+bật lên che màn hình khi nhập PIN.
+
+## Ảnh nền màn hình khóa (từ 0.4.0)
+
+Panel TV Guard trong HA → thẻ **Ảnh nền màn hình khóa** → chọn ảnh
+JPG/PNG/WebP tối đa 8MB (nên dùng ảnh ngang 16:9) → **Tải ảnh lên**.
+Ảnh lưu trong `/data` của add-on, màn hình khóa phủ ảnh toàn màn hình
+(cover) với lớp phủ mờ nhẹ, lời nhắn khóa hiện chữ trắng phía trên,
+thẻ PIN ở dưới như cũ. **Xóa, về nền mặc định** quay lại nền đỏ có
+lời nhắn vẽ sẵn. Chỉ panel HA (ingress) tải/xóa được ảnh; trang TV
+chỉ đọc ảnh. Ảnh hỏng/thiếu thì trang khóa tự quay về nền mặc định.
+
 ## PIN
 
 - Đặt lần đầu trong panel TV Guard của HA (ingress, đã đăng nhập HA).

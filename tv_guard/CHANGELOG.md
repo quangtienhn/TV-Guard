@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.4.0
+
+- **Tắt bàn phím ảo của TV trên màn hình PIN**: ô PIN không còn là
+  phần tử `<input>` nữa (trước đây ô PIN nhận focus là webOS bật bàn
+  phím ảo che màn hình khóa). PIN hiện dạng chấm trên một khối chữ
+  (`tabindex=-1` nhận focus trang), phím số/OK/Back của remote và
+  bàn phím máy tính (panel/LAN) đi thẳng vào handler phím của trang,
+  click chuột bay bất cứ đâu cũng chỉ focus khối chấm. Bàn phím số
+  trên màn hình bấm chuột như cũ.
+- **Ảnh nền màn hình khóa tùy ý**: panel HA (ingress) có thẻ **Ảnh
+  nền màn hình khóa** — tải ảnh JPG/PNG/WebP tối đa 8MB (kiểm tra
+  magic bytes phía server, không tin content-type), xem trước
+  thumbnail, xóa về nền đỏ mặc định. Ảnh lưu trong `/data`, trang
+  khóa phủ ảnh toàn màn hình kèm lớp phủ mờ nhẹ, lời nhắn khóa hiện
+  chữ trắng phía trên thẻ PIN; cache-bust theo phiên bản ảnh. Chỉ
+  ingress tải/xóa được, trang TV chỉ đọc; ảnh hỏng/thiếu tự fallback
+  nền mặc định.
+- **Chưa kiểm chứng trên TV thật**: bàn phím ảo còn hiện khi nhập PIN
+  không, ảnh nền hiển thị/đọc chữ trên TV.
+
 ## 0.3.2
 
 - **Auto-click chờ trang khóa lên tiền cảnh**: test thật 0.3.1 cho thấy

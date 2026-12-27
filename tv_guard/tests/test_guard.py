@@ -279,7 +279,8 @@ class TestUiRelativeApiPaths(unittest.TestCase):
         self.assertIn("body.compact { --btn-h:42px; --fs:15px;", self.ui)
 
     def test_lock_screen_fits_one_screen_with_bg_image(self):
-        self.assertIn('url("lock-bg.svg?r=${bgKey}&t=${Date.now()}")', self.ui)
+        self.assertIn('`url("lock-bg.svg?r=${data.lock_reason || "quota"}`',
+                      self.ui)
         self.assertIn("body.locked { background-size:cover;", self.ui)
         self.assertIn("height:100vh; overflow:hidden;", self.ui)
         # Message lives in the image, not duplicated as HTML text.
@@ -732,22 +733,24 @@ class TestBonusOptions(unittest.TestCase):
 
 
 class TestPinInputFocus(unittest.TestCase):
-    """Regression x2: on the real TV remote digits still did nothing
-    until the user pointer-clicked "Hiện bàn phím" — the invisible
-    capture input (v0.1.6) was not enough for the webOS browser. The
-    PIN field is now a real visible password input, autofocused and
-    refocused while the PIN screen is up."""
+    """v0.4.0: the PIN entry must NOT be an <input> — a focused input
+    makes webOS pop its virtual keyboard over the lock screen (real-TV
+    report after v0.3.2). PIN shows as dots on a tabindex=-1 div;
+    digits arrive via the page keydown handler after the activation
+    click. Focus/refocus behaviour from v0.1.7 stays."""
 
     @classmethod
     def setUpClass(cls):
         cls.ui = (Path(__file__).resolve().parents[1] / "app" / "ui.html").read_text(
             encoding="utf-8")
 
-    def test_visible_pin_input_with_autofocus(self):
-        self.assertIn('id="pin-input" type="password"', self.ui)
-        self.assertIn("autofocus", self.ui)
+    def test_pin_is_dots_div_not_input(self):
+        self.assertIn('<div id="pin-display" tabindex="-1"', self.ui)
+        self.assertNotIn('id="pin-input"', self.ui)
         self.assertNotIn('id="pin-capture"', self.ui)
-        self.assertIn("#pin-input { font-size:52px;", self.ui)
+        self.assertIn("#pin-display { font-size:52px;", self.ui)
+        self.assertIn('$("pin-display").textContent = pin ? "●".repeat(pin.length)',
+                      self.ui)
 
     def test_focused_when_pin_screen_appears_and_refocused(self):
         self.assertIn("function focusPinInput()", self.ui)
@@ -757,11 +760,12 @@ class TestPinInputFocus(unittest.TestCase):
         self.assertIn("document.activeElement === document.body", self.ui)
         self.assertIn("}, 1000);", self.ui)
 
-    def test_click_anywhere_focuses_and_input_syncs(self):
+    def test_click_anywhere_focuses_display_div(self):
         self.assertIn('document.addEventListener("click"', self.ui)
-        self.assertIn('$("pin-input").addEventListener("input"', self.ui)
+        self.assertIn('const el = $("pin-display");', self.ui)
         self.assertIn("}, true);  // capture phase", self.ui)
-        self.assertIn('document.activeElement.id === "pin-input"', self.ui)
+        # Keydown digit path stays capture-phase; no input sync left.
+        self.assertIn("pressDigit(digit);", self.ui)
 
     def test_session_status_line_and_settings_fields(self):
         self.assertIn('id="stat-session"', self.ui)
@@ -1361,3 +1365,57 @@ class TestAutoClickForegroundWait(unittest.TestCase):
             self.assertEqual(len(spawned), 1)
         finally:
             server.ssap.send_center_click = original
+
+
+class TestCustomLockBackground(unittest.TestCase):
+    """v0.4.0: parent-uploaded lock background photo + no virtual
+    keyboard. Upload/delete ingress-only, magic-byte sniffing, 8MB
+    cap, version cache-bust, fallback to the default SVG."""
+
+    @classmethod
+    def setUpClass(cls):
+        root = Path(__file__).resolve().parents[1]
+        cls.ui = (root / "app" / "ui.html").read_text(encoding="utf-8")
+        cls.server = (root / "app" / "server.py").read_text(encoding="utf-8")
+
+    def test_detect_image_by_magic_bytes(self):
+        self.assertEqual(guard.detect_lock_bg_image(b"\xff\xd8\xff\xe0xx"),
+                         ("jpg", "image/jpeg"))
+        self.assertEqual(
+            guard.detect_lock_bg_image(b"\x89PNG\r\n\x1a\nxx"),
+            ("png", "image/png"))
+        self.assertEqual(
+            guard.detect_lock_bg_image(b"RIFF\x04\x00\x00\x00WEBPxx"),
+            ("webp", "image/webp"))
+        self.assertIsNone(guard.detect_lock_bg_image(b"GIF89a...."))
+        self.assertIsNone(guard.detect_lock_bg_image(b""))
+        self.assertIsNone(guard.detect_lock_bg_image(b"\xff\xd8"))
+        self.assertEqual(guard.LOCK_BG_MAX_BYTES, 8 * 1024 * 1024)
+
+    def test_default_state_has_bg_fields(self):
+        _s, st = fresh()
+        self.assertEqual(st["lock_bg_ext"], "")
+        self.assertEqual(st["lock_bg_version"], 0)
+
+    def test_upload_delete_ingress_only_and_served(self):
+        self.assertIn('"/api/lock-bg", "/api/lock-bg/delete"', self.server)
+        self.assertIn("if not is_ingress(self):", self.server)
+        self.assertIn("guard.detect_lock_bg_image(data)", self.server)
+        self.assertIn("guard.LOCK_BG_MAX_BYTES", self.server)
+        self.assertIn('path == "/lock-bg-custom"', self.server)
+        self.assertIn('"lock_bg_custom": bool(st.get("lock_bg_ext"))',
+                      self.server)
+        self.assertIn('"lock_bg_version": int(st.get("lock_bg_version") or 0)',
+                      self.server)
+
+    def test_panel_card_and_lock_page_use_custom_bg(self):
+        self.assertIn('id="bg-card"', self.ui)
+        self.assertIn('id="bg-file"', self.ui)
+        self.assertIn('accept="image/jpeg,image/png,image/webp"', self.ui)
+        self.assertIn('fetch("api/lock-bg"', self.ui)
+        self.assertIn('api("api/lock-bg/delete", {})', self.ui)
+        self.assertIn("show(\"bg-card\", !!data.ingress)", self.ui)
+        self.assertIn("`custom:${data.lock_bg_version || 0}`", self.ui)
+        self.assertIn("probe.onerror", self.ui)  # fallback to SVG
+        self.assertIn("body.locked.custom-bg::before", self.ui)
+        self.assertIn("data.lock_message || lockText", self.ui)
