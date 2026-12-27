@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.1.4
+
+- Icon/logo nhận diện cho add-on (`tv_guard/icon.png` 256×256,
+  `tv_guard/logo.png`): TV + khiên khóa. Lưu ý: file PNG không đẩy được qua
+  kênh text của Muse GitHub connector, cần upload tay qua GitHub web vào
+  thư mục `tv_guard/` nếu chưa có trên repo.
+- Panel HA chữ nhỏ lại kiểu HA (compact ~15px) khi mở qua ingress; trang
+  trên TV giữ chữ lớn.
+- Màn hình khóa trên TV làm lại vừa một màn hình 1080p, không cuộn: ảnh
+  nền toàn màn hình (`lock-bg.svg` do add-on phục vụ) có lời nhắn vẽ sẵn
+  trong ảnh theo lý do khóa (hết giờ/giờ ngủ/khóa thủ công), bàn phím PIN
+  nằm giữa màn hình trên ảnh, phím số remote nhập trực tiếp. Không cần
+  cài app gì lên TV.
+- URL trang khóa thêm cache-bust mỗi lần launch (`/lock?v=...&t=...`) để
+  trình duyệt TV không hiện trang cũ bị cache (nghi phạm khiến không thấy
+  chỗ nhập PIN).
+- Thêm cài đặt **Lời nhắn trên màn hình khóa** trong panel/trang TV: tự đặt
+  lời nhắn vẽ vào ảnh khóa, để trống dùng mặc định theo lý do khóa.
+
 ## 0.1.3
 
 - Sửa khóa thủ công bị bypass: trước đây watchdog chỉ kéo về trang khóa khi

@@ -8,10 +8,12 @@ from __future__ import annotations
 import hashlib
 import hmac
 import secrets
+import textwrap
 import time
 from datetime import date, datetime, timedelta
+from xml.sax.saxutils import escape as xml_escape
 
-VERSION = "0.1.3"
+VERSION = "0.1.4"
 
 DEFAULT_SETTINGS = {
     "enabled": True,
@@ -26,6 +28,15 @@ DEFAULT_SETTINGS = {
     "excluded_apps": ["com.webos.app.browser"],
     # Sources (HDMI inputs etc.) that never count, e.g. ["HDMI 2"].
     "excluded_sources": [],
+    # Custom message drawn into the lock-screen image. Empty = default
+    # message per lock reason (quota / sleep / manual).
+    "lock_message": "",
+}
+
+LOCK_MESSAGES = {
+    "quota": "Đã hết giờ xem TV hôm nay rồi con!",
+    "sleep": "Đến giờ đi ngủ rồi con!",
+    "manual": "Bố mẹ đã khóa TV rồi con!",
 }
 
 TV_OFF_STATES = {"off", "unavailable", "unknown", "standby", ""}
@@ -239,6 +250,64 @@ def manual_unlock(state: dict) -> None:
     state["lock_reason"] = ""
     state["warned_10"] = False
     state["warned_2"] = False
+
+
+# ------------------------------------------------------------ lock screen
+
+def lock_message_text(settings: dict, lock_reason: str) -> str:
+    """Message shown on the lock screen: parent's custom text wins,
+    otherwise the default for the lock reason."""
+    custom = str(settings.get("lock_message") or "").strip()
+    if custom:
+        return custom
+    return LOCK_MESSAGES.get(lock_reason, LOCK_MESSAGES["quota"])
+
+
+def render_lock_svg(settings: dict, lock_reason: str) -> str:
+    """Full-screen lock image (1920x1080 SVG) with the message drawn in.
+
+    The TV browser shows this as the page background; the PIN pad is HTML
+    on top of it, centred in the lower half. Message sits in the upper
+    third so the pad never covers it. All user text is XML-escaped.
+    """
+    message = lock_message_text(settings, lock_reason)
+    lines = textwrap.wrap(message, width=26)[:3] or [message]
+    font_size = 96 if len(lines) <= 2 else 78
+    line_height = int(font_size * 1.25)
+    first_y = 300 - (len(lines) - 1) * line_height // 2
+    tspans = "".join(
+        f'<tspan x="960" y="{first_y + i * line_height}">'
+        f'{xml_escape(line)}</tspan>'
+        for i, line in enumerate(lines))
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#b71c1c"/>
+      <stop offset="1" stop-color="#5f0a0a"/>
+    </linearGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#bg)"/>
+  <circle cx="960" cy="130" r="62" fill="none" stroke="#ffd54f" stroke-width="10"/>
+  <path d="M960 92 v38 l30 22" fill="none" stroke="#ffd54f" stroke-width="10" stroke-linecap="round"/>
+  <text font-family="sans-serif" font-size="{font_size}" font-weight="bold"
+        fill="#ffffff" text-anchor="middle">{tspans}</text>
+  <text x="960" y="1010" font-family="sans-serif" font-size="40"
+        fill="#ffd9d9" text-anchor="middle">Bố mẹ nhập mã PIN bên dưới để mở khóa</text>
+</svg>
+'''
+
+
+def build_lock_url(host: str, port: int, now_epoch: float) -> str:
+    """Lock-page URL for the TV, cache-busted on every launch.
+
+    The webOS browser may serve a stale cached page (old layout, PIN pad
+    below the fold), so each launch gets a unique query string. The
+    server must ignore the query when routing /lock.
+    """
+    host = (host or "").strip()
+    if not host:
+        return ""
+    return f"http://{host}:{port}/lock?v={VERSION}&t={int(now_epoch)}"
 
 
 # ---------------------------------------------------------------- PIN / auth

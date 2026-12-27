@@ -31,6 +31,46 @@
   .pin-display { font-size:56px; letter-spacing:18px; min-height:72px; }
   .hidden { display:none; }
   #msg { min-height:36px; color:#ffd54f; font-weight:700; }
+
+  /* HA ingress panel: compact, HA-like typography. The TV page (no
+     ingress) keeps the large type above. */
+  body.compact { font-size:15px; }
+  body.compact main { max-width:860px; padding:16px; }
+  body.compact h1 { font-size:22px; }
+  body.compact h2 { font-size:17px; margin:16px 0 8px; }
+  body.compact .big { font-size:20px; }
+  body.compact .card { padding:14px; margin:10px 0; border-radius:10px; }
+  body.compact button, body.compact input, body.compact select {
+    font-size:15px; padding:8px 12px; margin:4px; border-radius:8px;
+    border-width:2px; }
+  body.compact label { margin:8px 0 2px; }
+  body.compact input[type=number], body.compact input[type=time],
+  body.compact input[type=text], body.compact input[type=password] {
+    width:190px; }
+  body.compact input[type=text].wide { width:520px; max-width:92%; }
+  body.compact #msg { min-height:22px; }
+
+  /* Lock screen on the TV: one 1080p screen, no scrolling. The message
+     is drawn into the background image (lock-bg.svg); the PIN pad sits
+     centred over it, always inside the viewport. */
+  body.locked { background-size:cover; background-position:center;
+                background-repeat:no-repeat; height:100vh; overflow:hidden; }
+  body.locked main { max-width:820px; height:100vh; padding:2vh 24px;
+                     display:flex; flex-direction:column;
+                     justify-content:flex-end; }
+  body.locked h1 { display:none; }
+  body.locked #lock-message { display:none; }
+  body.locked #lock-view .muted { display:none; }
+  body.locked #msg { text-align:center; font-size:30px; min-height:40px;
+                     text-shadow:0 2px 6px rgba(0,0,0,.8); }
+  body.locked #pin-view { background:rgba(0,0,0,.55); text-align:center;
+                          margin:0 0 6vh; padding:20px 24px 26px; }
+  body.locked #pin-view h2 { margin:0 0 6px; font-size:34px; }
+  body.locked .pin-display { font-size:52px; min-height:64px; }
+  body.locked #pin-pad { display:grid; grid-template-columns:repeat(5, 1fr);
+                         gap:10px; max-width:640px; margin:10px auto; }
+  body.locked #pin-pad button { margin:0; padding:16px 0; font-size:34px;
+                                font-weight:700; }
 </style>
 </head>
 <body>
@@ -87,6 +127,8 @@
         <input type="text" class="wide" id="set-excluded-apps"></label>
       <label>Cổng/nguồn loại trừ (cách nhau dấu phẩy, vd HDMI 2)
         <input type="text" class="wide" id="set-excluded-sources"></label>
+      <label>Lời nhắn trên màn hình khóa (trống = mặc định theo lý do khóa)
+        <input type="text" class="wide" id="set-lock-message" maxlength="200"></label>
       <div>
         <button id="btn-save-settings">💾 Lưu cài đặt</button>
         <button id="btn-reset-usage" class="secondary">Đặt lại phút đã xem hôm nay</button>
@@ -113,10 +155,22 @@ async function api(path, body) {
   return {status: resp.status, data: await resp.json().catch(() => ({}))};
 }
 
+let lastLockBgKey = "";
 async function refresh() {
   const {data} = await api("api/status");
   lastStatus = data;
-  document.body.classList.toggle("locked", !!data.locked);
+  // HA panel = compact type; TV page keeps large type.
+  document.body.classList.toggle("compact", !!data.ingress);
+  const lockScreen = !!data.locked && !data.authed;
+  document.body.classList.toggle("locked", lockScreen);
+  // Lock background image with the message drawn in. Relative path so it
+  // works under the ingress prefix too; refetch only when reason changes.
+  const bgKey = lockScreen ? (data.lock_reason || "quota") : "";
+  if (bgKey !== lastLockBgKey) {
+    lastLockBgKey = bgKey;
+    document.body.style.backgroundImage = bgKey
+      ? `url("lock-bg.svg?r=${bgKey}&t=${Date.now()}")` : "";
+  }
   const lockText = data.lock_reason === "sleep"
     ? "Đến giờ đi ngủ rồi con!"
     : data.lock_reason === "manual" ? "Bố mẹ đã khóa TV rồi con!"
@@ -158,6 +212,7 @@ async function refresh() {
       $("set-sleep-end").value = data.settings.sleep_end;
       $("set-excluded-apps").value = (data.settings.excluded_apps || []).join(", ");
       $("set-excluded-sources").value = (data.settings.excluded_sources || []).join(", ");
+      $("set-lock-message").value = data.settings.lock_message || "";
     }
   }
 }
@@ -209,6 +264,7 @@ $("btn-save-settings").onclick = () => action("update_settings", {settings: {
   sleep_end: $("set-sleep-end").value,
   excluded_apps: $("set-excluded-apps").value.split(",").map(s => s.trim()).filter(Boolean),
   excluded_sources: $("set-excluded-sources").value.split(",").map(s => s.trim()).filter(Boolean),
+  lock_message: $("set-lock-message").value.trim(),
 }});
 
 // Remote navigation: arrows move focus, digits type the PIN, OK = click.
