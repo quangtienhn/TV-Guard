@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.1
+
+- **Kích hoạt chuột bay trước khi click (SSAP)**: test thật 0.3.0 cho
+  thấy ghép nối OK, gửi click thử OK, nhưng màn hình khóa vẫn bắt di
+  chuột + bấm OK một lần mới nhập PIN được — cú `move`+`click` trơ
+  không làm con trỏ Magic Remote thức dậy. Từ 0.3.1 add-on gửi chuỗi
+  kích hoạt giống thao tác tay: lăn cuộn xuống rồi lên (scroll dy ±1,
+  tổng bằng 0), đưa con trỏ về góc, lướt ra gần giữa màn hình, lắc
+  nhẹ qua lại, về đúng giữa, click, chờ 0,5 giây, click lần hai (giữa
+  màn hình khóa là nền phía trên thẻ PIN, handler click-anywhere chỉ
+  focus ô PIN nên click hai lần an toàn). Áp dụng cả auto-click khi
+  khóa lẫn nút **Gửi click thử**. Định dạng frame kiểm chứng từ
+  aiowebostv (`scroll`/`move`/`click`) và lgtv2. Log add-on ghi rõ
+  chuỗi đã gửi (`ssap pointer activation sent: scroll(0,1) ...`).
+  **Chưa kiểm chứng trên TV thật**: con trỏ có xuất hiện và PIN có
+  nhập thẳng không.
+
 ## 0.3.0
 
 - **Bỏ hẳn click chuột tay khi nhập PIN (SSAP auto-click)**: trang web

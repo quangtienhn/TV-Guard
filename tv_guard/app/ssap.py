@@ -19,9 +19,11 @@ Protocol sources read while implementing (2026-12-27):
   {pairingType:"PROMPT"}} then {type:"registered", payload:
   {"client-key": ...}} after the on-screen prompt is accepted.
 - Pointer socket frames are plain text, key:value lines ended by a
-  blank line: "type:button\nname:ENTER\n\n", "type:click\n\n",
-  "type:move\ndx:..\ndy:..\n\n" (aiowebostv buttons, lgtv2 getSocket,
-  several independent remote apps).
+  blank line (verified 2026-12-27 in aiowebostv webos_client.py
+  button/move/click/scroll, and lgtv2 getSocket send('move'/'click'/
+  'scroll')): "type:button\nname:ENTER\n\n", "type:click\n\n",
+  "type:move\ndx:..\ndy:..\ndown:0\n\n" (down:1 = drag),
+  "type:scroll\ndx:..\ndy:..\n\n" (wheel; no down field).
 
 Registration manifest: unsigned generic manifest first (newer webOS
 blacklists the well-known signed com.lge.test certificate); if the TV
@@ -70,15 +72,48 @@ _SIGNED_SIGNATURE = (
 
 INPUT_SOCKET_URI = "ssap://com.webos.service.networkinput/getPointerInputSocket"
 
-# Pointer frames: park the pointer in the top-left corner first (move
-# is relative and the current position is unknown), then move to the
-# centre of a 1920x1080 screen and click. A click anywhere on the lock
-# screen activates PIN entry; centre lands on/near the PIN field.
-CENTER_CLICK_FRAMES = (
-    "type:move\ndx:-10000\ndy:-10000\ndown:0\n\n",
-    "type:move\ndx:960\ndy:540\ndown:0\n\n",
-    "type:click\n\n",
+# Pointer activation sequence (v0.3.1). Real-TV result for v0.3.0:
+# pairing and the test click worked, but a bare move+click did NOT
+# activate PIN entry — the Magic Remote pointer itself must wake up
+# first (on the physical remote you roll the wheel / wave it until
+# the cursor appears, then click). So mimic that: wheel scroll down
+# then back up (net zero, wakes the cursor without scrolling the
+# page), park in the top-left corner (move is relative, current
+# position unknown), glide to near centre, small wiggle like a real
+# hand, settle at the centre of a 1920x1080 screen, click, pause,
+# click again. Centre of the lock screen is background above the
+# bottom-anchored PIN card, and the page's click-anywhere handler
+# only focuses the PIN field there, so the second click is safe.
+# Each entry: (frame, pause_seconds_after).
+POINTER_ACTIVATION_SEQUENCE = (
+    ("type:scroll\ndx:0\ndy:1\n\n", 0.15),
+    ("type:scroll\ndx:0\ndy:-1\n\n", 0.15),
+    ("type:move\ndx:-10000\ndy:-10000\ndown:0\n\n", 0.12),
+    ("type:move\ndx:900\ndy:480\ndown:0\n\n", 0.12),
+    ("type:move\ndx:60\ndy:60\ndown:0\n\n", 0.12),
+    ("type:move\ndx:25\ndy:0\ndown:0\n\n", 0.10),
+    ("type:move\ndx:-25\ndy:0\ndown:0\n\n", 0.10),
+    ("type:move\ndx:0\ndy:25\ndown:0\n\n", 0.10),
+    ("type:move\ndx:0\ndy:-25\ndown:0\n\n", 0.15),
+    ("type:click\n\n", 0.5),
+    ("type:click\n\n", 0.0),
 )
+CENTER_CLICK_FRAMES = tuple(f for f, _ in POINTER_ACTIVATION_SEQUENCE)
+
+
+def activation_log_line() -> str:
+    """One-line summary of the activation sequence for the add-on
+    log, so the parent can confirm what was actually sent."""
+    parts = []
+    for frame, _ in POINTER_ACTIVATION_SEQUENCE:
+        fields = dict(line.split(":", 1) for line in
+                      frame.strip().split("\n") if ":" in line)
+        kind = fields.get("type", "?")
+        if kind in ("move", "scroll"):
+            parts.append(f"{kind}({fields.get('dx')},{fields.get('dy')})")
+        else:
+            parts.append(kind)
+    return " ".join(parts)
 ENTER_FRAME = "type:button\nname:ENTER\n\n"
 
 
@@ -364,8 +399,8 @@ class SsapClient:
             return msg.get("payload") or {}
 
     def pointer_click_center(self) -> None:
-        """Inject one pointer click at screen centre via the pointer
-        input socket."""
+        """Wake the Magic Remote pointer and click screen centre via
+        the pointer input socket (see POINTER_ACTIVATION_SEQUENCE)."""
         payload = self.request(INPUT_SOCKET_URI)
         socket_path = str(payload.get("socketPath") or "")
         if not socket_path:
@@ -384,9 +419,10 @@ class SsapClient:
             f"{scheme}://{self.host}:{port}{path}",
             timeout=self.connect_timeout)
         try:
-            for frame in CENTER_CLICK_FRAMES:
+            for frame, pause in POINTER_ACTIVATION_SEQUENCE:
                 pointer.send_text(frame)
-                time.sleep(0.05)
+                if pause:
+                    time.sleep(pause)
         finally:
             pointer.close()
 
@@ -426,8 +462,9 @@ def pair(host: str, timeout: float = 90.0, on_prompt=None) -> str:
 
 def send_center_click(host: str, client_key: str,
                       register_timeout: float = 15.0) -> str:
-    """Register with stored key and inject one centre pointer click.
-    Returns the (possibly refreshed) client-key."""
+    """Register with stored key and run the pointer activation
+    sequence ending in centre clicks. Returns the (possibly
+    refreshed) client-key."""
     _, key = _with_client(
         host, client_key, register_timeout, None,
         lambda client: client.pointer_click_center())

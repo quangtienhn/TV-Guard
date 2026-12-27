@@ -232,7 +232,8 @@ class Engine:
                     self.store.save()
             self.ssap_status.update(last_click_ok=True, last_error="",
                                     last_click_at=time.time())
-            print("[tv_guard] ssap auto-click sent", flush=True)
+            print("[tv_guard] ssap pointer activation sent: "
+                  + ssap.activation_log_line(), flush=True)
             return
 
     def start_pairing(self) -> str:
@@ -287,6 +288,8 @@ class Engine:
                 self.store.save()
         self.ssap_status.update(last_click_ok=True, last_error="",
                                 last_click_at=time.time())
+        print("[tv_guard] ssap test pointer activation sent: "
+              + ssap.activation_log_line(), flush=True)
         return ""
 
     def return_to_last_app(self, state: dict):

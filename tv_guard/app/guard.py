@@ -13,7 +13,7 @@ import time
 from datetime import date, datetime, timedelta
 from xml.sax.saxutils import escape as xml_escape
 
-VERSION = "0.3.0"
+VERSION = "0.3.1"
 
 DEFAULT_SETTINGS = {
     "enabled": True,
