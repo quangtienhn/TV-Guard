@@ -27,7 +27,7 @@ DEFAULT_OPTIONS = {
     "tv_entity": "media_player.lg_webos_tv_65qned80sra_playing",
     "ha_lan_host": "",
     "api_secret": "",
-    "launch_mode": "launcher_open",
+    "launch_mode": "full",
     "tv_port": 0,
 }
 
@@ -159,11 +159,9 @@ class Engine:
                     self.store.settings, self.store.state.get("lock_reason", ""))
             self.toast(message)
             return
-        if self.options.get("launch_mode") == "launcher_open":
-            self._webostv("system.launcher/open", {"target": url})
-        else:
-            self._webostv("system.launcher/launch",
-                          {"id": "com.webos.app.browser", "target": url})
+        for command, payload in guard.launch_commands(
+                self.options.get("launch_mode"), url):
+            self._webostv(command, payload)
         self.ha.call_service("media_player", "volume_mute", {
             "entity_id": self.options["tv_entity"], "is_volume_muted": True})
 
@@ -217,7 +215,7 @@ class Engine:
                 self.show_lock_page()
             elif action == "enforce_lock":
                 SESSIONS.revoke_all()
-                if now_mono - self._last_enforce >= POLL_SECONDS:
+                if now_mono - self._last_enforce >= POLL_SECONDS * 2:  # 10s: no relaunch flicker
                     self._last_enforce = now_mono
                     self.show_lock_page()
         self.mirror(now)

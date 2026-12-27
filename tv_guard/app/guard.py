@@ -13,7 +13,7 @@ import time
 from datetime import date, datetime, timedelta
 from xml.sax.saxutils import escape as xml_escape
 
-VERSION = "0.1.8"
+VERSION = "0.1.9"
 
 DEFAULT_SETTINGS = {
     "enabled": True,
@@ -566,6 +566,40 @@ def build_lock_url(host: str, port: int, now_epoch: float) -> str:
     if not host:
         return ""
     return f"http://{host}:{port}/lock?v={VERSION}&t={int(now_epoch)}"
+
+
+BROWSER_APP_ID = "com.webos.app.browser"
+
+
+def launch_commands(mode: str, url: str) -> list:
+    """webostv commands that put the lock page on the TV, per launch_mode.
+
+    Verified on the real TV: launcher/open navigates to the lock page,
+    but the browser keeps its own chrome (address bar) focused and no
+    remote key (digits, arrows, OK) reaches the page before a pointer
+    click. Hypothesis (LG webOSDev docs): launching the browser with
+    params {target, fullMode: true} opens it full-screen with the page
+    itself receiving remote keys. The old launcher_launch payload
+    {id, target} lacked params/fullMode and did not navigate when the
+    browser was already running in the background.
+
+    "full" (new default) is the least-risk sequence: open first (the
+    proven navigation), then launch with fullMode params pointing at
+    the same URL. If fullMode is ignored the page is already showing,
+    exactly like launcher_open; if honoured, the page goes full-screen
+    and should receive remote keys. Closing the browser first was
+    rejected: more disruptive, unknown close semantics, and a cold
+    launch was the path that failed to navigate before.
+    """
+    full_launch = ("system.launcher/launch",
+                   {"id": BROWSER_APP_ID,
+                    "params": {"target": url, "fullMode": True}})
+    if mode == "launcher_open":
+        return [("system.launcher/open", {"target": url})]
+    if mode == "launcher_launch":
+        return [full_launch]
+    # "full" and anything unknown: safest sequence.
+    return [("system.launcher/open", {"target": url}), full_launch]
 
 
 # ---------------------------------------------------------------- PIN / auth

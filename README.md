@@ -10,7 +10,7 @@ Chỉnh được **cả từ TV lẫn từ Home Assistant**, có **mã PIN** ch�
 > parents adjust settings from the TV (PIN-protected, verified server-side)
 > or from Home Assistant. No cloud, Python stdlib only.
 
-## Tính năng (v0.1.8)
+## Tính năng (v0.1.9)
 
 - Đếm phút xem theo app đang mở trên TV (qua entity `webostv` trong HA).
   Chọn được **app nào tính giờ**: tất cả app trừ danh sách loại trừ
@@ -67,8 +67,11 @@ Chỉnh được **cả từ TV lẫn từ Home Assistant**, có **mã PIN** ch�
      này để mở trang khóa. Để trống thì không khóa được bằng trang đỏ.
    - `api_secret`: chuỗi bí mật tự đặt, để scripts HA gọi API add-on
      (khớp với `tv_guard_api_secret` trong `secrets.yaml`).
-   - `launch_mode`: giữ `launcher_open` (mặc định, đã kiểm chứng trên TV thật);
-     `launcher_launch` chỉ là dự phòng.
+   - `launch_mode`: `full` (mặc định từ 0.1.9: mở trang khóa rồi launch
+     trình duyệt fullMode toàn màn hình để nhận phím remote; đang kiểm
+     chứng trên TV thật). Đang dùng bản cũ thì đổi tay sang `full` trong
+     Configuration — giá trị đã lưu không tự đổi theo mặc định mới.
+     `launcher_open`/`launcher_launch` là dự phòng.
    - `tv_port`: để `0` (tự nhận diện host port). Chỉ điền khi đã đổi host
      port mà add-on không tự nhận diện được, xem mục trùng cổng bên dưới.
 3. Start add-on, mở **panel TV Guard** ở sidebar HA → **đặt mã PIN lần đầu**.
