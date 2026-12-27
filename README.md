@@ -10,15 +10,17 @@ Chỉnh được **cả từ TV lẫn từ Home Assistant**, có **mã PIN** ch�
 > parents adjust settings from the TV (PIN-protected, verified server-side)
 > or from Home Assistant. No cloud, Python stdlib only.
 
-## Tính năng (v0.1.2)
+## Tính năng (v0.1.3)
 
 - Đếm phút xem theo app đang mở trên TV (qua entity `webostv` trong HA),
   loại trừ được app/cổng HDMI (vd trình duyệt, HDMI cắm TVBox).
 - Hạn mức riêng **ngày thường / cuối tuần**, **giờ ngủ** (qua nửa đêm được),
   tự reset lúc 00:00 (giờ Asia/Saigon).
 - Nhắc trên TV khi còn **10 phút** và **2 phút** (toast).
-- Hết giờ / tới giờ ngủ: TV tự mở **trang khóa đỏ toàn màn hình**, tắt tiếng;
-  trẻ thoát sang app khác sẽ bị **kéo về trang khóa** (watchdog).
+- Hết giờ / tới giờ ngủ / bấm **Khóa ngay**: TV tự mở **trang khóa đỏ toàn
+  màn hình** kèm bàn phím PIN, tắt tiếng; trẻ thoát sang app khác sẽ bị
+  **kéo về trang khóa** (watchdog enforce mọi trạng thái khóa; khóa thủ công
+  kéo về cả từ app loại trừ). Thoát khóa xem tiếp vẫn **tính vào hạn mức**.
 - **Thưởng +15 phút**, **chế độ bố mẹ xem 2 giờ** (không tính giờ, không khóa),
   khóa ngay / mở khóa / bật-tắt Guard.
 - Chỉnh cài đặt từ **panel TV Guard trong sidebar HA** hoặc **ngay trên TV**
@@ -75,7 +77,9 @@ sửa luôn cổng trong URL `rest_command` cho khớp.
 
 ## ⚠️ Trạng thái kiểm chứng
 
-v0.1.2 mới qua **unit test + smoke test local**, **chưa test trên HAOS/TV thật**.
+v0.1.3 qua **unit test + smoke test local**; v0.1.2 đã chạy trên HAOS/TV thật
+(đặt PIN, khóa hiện trang đỏ + tắt tiếng) và lộ 2 lỗi đã sửa ở 0.1.3: khóa thủ
+công không enforce, đếm giờ đóng băng khi đang khóa.
 Checklist vòng test đầu tiên:
 
 - [ ] Add-on cài/start được trên HAOS, panel hiện trong sidebar, đặt được PIN.

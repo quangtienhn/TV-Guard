@@ -11,7 +11,7 @@ import secrets
 import time
 from datetime import date, datetime, timedelta
 
-VERSION = "0.1.2"
+VERSION = "0.1.3"
 
 DEFAULT_SETTINGS = {
     "enabled": True,
@@ -29,6 +29,10 @@ DEFAULT_SETTINGS = {
 }
 
 TV_OFF_STATES = {"off", "unavailable", "unknown", "standby", ""}
+
+# The lock page lives in the webOS browser; it is the one foreground app
+# that never counts as escaping the lock.
+LOCK_BROWSER_APP = "com.webos.app.browser"
 
 
 def resolve_host_port(option_port, supervisor_payload, container_port=8765):
@@ -144,8 +148,7 @@ def tick(settings: dict, state: dict, now: datetime, tv_state: str,
     """Advance the guard by one poll interval.
 
     Mutates state; returns a list of action strings for the engine to perform:
-    "warn10", "warn2", "lock" (newly locked), "enforce_lock" (still locked and
-    a counted app is in the foreground), "unlock".
+    "warn10", "warn2", "lock" (newly locked), "enforce_lock" (still locked and the child escaped the lock page), "unlock".
     """
     actions = []
     rollover(state, now.date())
@@ -162,7 +165,10 @@ def tick(settings: dict, state: dict, now: datetime, tv_state: str,
         return actions
 
     counted = is_counted(settings, tv_state, app_id, source)
-    if counted and not state.get("locked"):
+    # Count even while locked: if the child escapes the lock page and keeps
+    # watching, that time still burns quota (the lock page itself is the
+    # excluded browser, so sitting on it counts nothing).
+    if counted:
         state["used_seconds"] = float(state.get("used_seconds", 0.0)) + max(0.0, elapsed_seconds)
 
     remaining = remaining_minutes(settings, state, now.date())
@@ -177,21 +183,30 @@ def tick(settings: dict, state: dict, now: datetime, tv_state: str,
             state["warned_2"] = True
             actions.append("warn2")
 
+    was_locked = bool(state.get("locked"))
     should_lock = sleeping or remaining <= 0
-    if should_lock and tv_on:
-        reason = "sleep" if sleeping else "quota"
-        if not state.get("locked"):
-            state["locked"] = True
-            state["lock_reason"] = reason
-            actions.append("lock")
-        elif counted:
-            # Child escaped the lock page to a counted app: pull back.
-            actions.append("enforce_lock")
-    elif state.get("locked") and state.get("lock_reason") in ("sleep", "quota") \
+    if should_lock and tv_on and not was_locked:
+        state["locked"] = True
+        state["lock_reason"] = "sleep" if sleeping else "quota"
+        actions.append("lock")
+    elif was_locked and state.get("lock_reason") in ("sleep", "quota") \
             and not should_lock:
         state["locked"] = False
         state["lock_reason"] = ""
         actions.append("unlock")
+
+    # Watchdog: enforce EVERY lock state, not just quota/sleep. A manual
+    # lock with quota remaining must still pull the child back.
+    # - quota/sleep: respect excluded apps/sources (parent-approved apps).
+    # - manual: a direct parent order, pull back from anything except the
+    #   lock-page browser itself.
+    if was_locked and state.get("locked") and tv_on:
+        if state.get("lock_reason") == "manual":
+            escaped = app_id != LOCK_BROWSER_APP and bool(app_id or source)
+        else:
+            escaped = counted
+        if escaped:
+            actions.append("enforce_lock")
     return actions
 
 
