@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.5.0
+
+- **Thiết kế lại màn hình khóa trên TV** theo mẫu phụ huynh chốt: bên
+  trái logo TV Guard + app đang xem, nhãn "DÀNH CHO PHỤ HUYNH", tiêu
+  đề lớn theo lý do khóa (hết giờ phiên/hôm nay, đến giờ ngủ, phụ
+  huynh đã khóa), lời nhắn tùy chỉnh nếu có, đếm ngược **Phiên này
+  còn / Hôm nay còn** dạng phút:giây (giờ:phút:giây khi từ 1 giờ),
+  giờ ngủ hiện thêm "Mở lại lúc HH:MM"; bên phải thẻ PIN bo góc nền
+  tối với phím 1–9/Xóa/0/OK, phím đang chọn sáng vàng, dòng trạng
+  thái ghép Home Assistant; góc trên phải pill "Đang khóa · lý do",
+  dưới cùng gợi ý phím remote. **Không có nút Về Home** (đường thoát
+  khỏi màn hình khóa). Không ảnh nền tùy ý thì nền gradient xanh +
+  mặt trời/sóng vẽ bằng SVG trong trang, không file ảnh/font ngoài;
+  có ảnh thì phủ toàn màn hình kèm lớp gradient tối để chữ đọc rõ.
+  Nhập PIN giữ nguyên: phím số remote + OK + Back, không ô nhập nên
+  không bật bàn phím ảo, click chuột vào phím vẫn chạy, mũi tên
+  chọn phím không vòng. Cú click tự động SSAP vẫn click giữa màn
+  hình — bố cục chừa vùng giữa trống (cột thông tin tối đa 820px,
+  thẻ PIN ở phía phải) nên click không trúng phím/nút nào. Trang cài
+  đặt sau PIN và panel HA giữ nguyên.
+- `/api/status` bổ sung `session_remaining_seconds` (null khi tắt
+  hạn mức phiên), `daily_remaining_seconds`, `sleep_end`,
+  `last_app`/`last_source`, `ssap_paired`, `lock_message_custom` cho
+  màn hình khóa; không lộ PIN/client-key.
+- **Chưa kiểm chứng trên TV thật**: bố cục 1920×1080, đếm ngược,
+  click tự động trúng vùng trống, ảnh nền tùy ý với lớp phủ mới.
+
 ## 0.4.2
 
 - **Xoá EXIF/metadata khi tải ảnh nền**: ảnh lưu trong add-on được
