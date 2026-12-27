@@ -71,6 +71,18 @@
                          gap:10px; max-width:640px; margin:10px auto; }
   body.locked #pin-pad button { margin:0; padding:16px 0; font-size:34px;
                                 font-weight:700; }
+  /* Remote-first PIN entry: the on-screen pad is hidden on the lock
+     screen so children cannot watch which digits are pressed. A small
+     fallback button reveals it if the remote sends no digit keys. */
+  #pin-hint, #btn-show-pad { display:none; }
+  body.locked #pin-hint { display:block; font-size:30px; margin:10px 0; }
+  body.locked #btn-show-pad { display:inline-block; font-size:20px;
+                              padding:8px 16px; opacity:.75; }
+  body.locked #pin-pad, body.locked #pin-clear, body.locked #pin-submit {
+    display:none; }
+  body.locked.show-pad #pin-pad { display:grid; }
+  body.locked.show-pad #pin-clear, body.locked.show-pad #pin-submit {
+    display:inline-block; }
 </style>
 </head>
 <body>
@@ -86,7 +98,9 @@
   <section id="pin-view" class="hidden card">
     <h2>Nhập mã PIN của bố mẹ</h2>
     <div class="pin-display" id="pin-display">····</div>
+    <p id="pin-hint">Bấm số trên remote, nhấn OK để mở</p>
     <div id="pin-pad"></div>
+    <button class="secondary" id="btn-show-pad">Hiện bàn phím</button>
     <button class="secondary" id="pin-clear">Xóa</button>
     <button id="pin-submit">Mở</button>
   </section>
@@ -230,6 +244,14 @@ function pressDigit(d) {
   $("pin-display").textContent = "●".repeat(pin.length) || "····";
 }
 $("pin-clear").onclick = () => { pin = ""; $("pin-display").textContent = "····"; };
+function backspacePin() {
+  pin = pin.slice(0, -1);
+  $("pin-display").textContent = "●".repeat(pin.length) || "····";
+}
+$("btn-show-pad").onclick = () => {
+  const shown = document.body.classList.toggle("show-pad");
+  $("btn-show-pad").textContent = shown ? "Ẩn bàn phím" : "Hiện bàn phím";
+};
 $("pin-submit").onclick = submitPin;
 async function submitPin() {
   const {status, data} = await api("api/pin", {pin});
@@ -276,18 +298,35 @@ function focusFirst() { const f = focusables(); if (f.length) f[0].focus(); }
 document.addEventListener("keydown", ev => {
   const items = focusables();
   const idx = items.indexOf(document.activeElement);
+  const code = ev.keyCode || ev.which || 0;
+  const pinVisible = !$("pin-view").classList.contains("hidden")
+    && document.activeElement.tagName !== "INPUT";
+  // Remote digit keys: ev.key, main row 48-57, numpad 96-105. The webOS
+  // remote may send any of these depending on model/browser.
+  let digit = null;
+  if (/^[0-9]$/.test(ev.key || "")) digit = ev.key;
+  else if (code >= 48 && code <= 57) digit = String(code - 48);
+  else if (code >= 96 && code <= 105) digit = String(code - 96);
   if (["ArrowDown", "ArrowRight"].includes(ev.key)) {
     ev.preventDefault();
     (items[idx + 1] || items[0] || {}).focus?.();
   } else if (["ArrowUp", "ArrowLeft"].includes(ev.key)) {
     ev.preventDefault();
     (items[idx - 1] || items[items.length - 1] || {}).focus?.();
-  } else if (/^[0-9]$/.test(ev.key) && !$("pin-view").classList.contains("hidden")
-             && document.activeElement.tagName !== "INPUT") {
-    pressDigit(ev.key);
-  } else if (ev.key === "Enter" && !$("pin-view").classList.contains("hidden")
-             && document.activeElement.tagName !== "BUTTON") {
+  } else if (digit !== null && pinVisible) {
+    ev.preventDefault();
+    pressDigit(digit);
+  } else if ((ev.key === "Enter" || code === 13) && pinVisible
+             && (document.activeElement.id !== "btn-show-pad" || pin.length > 0)) {
+    // OK submits the PIN; never let it click a focused pad button.
+    ev.preventDefault();
     submitPin();
+  } else if ((ev.key === "Backspace" || ev.key === "GoBack"
+              || ev.key === "BrowserBack" || code === 8 || code === 461)
+             && pinVisible) {
+    // Backspace and the webOS remote Back key (461) erase one digit.
+    ev.preventDefault();
+    backspacePin();
   }
 });
 

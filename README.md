@@ -10,7 +10,7 @@ Chỉnh được **cả từ TV lẫn từ Home Assistant**, có **mã PIN** ch�
 > parents adjust settings from the TV (PIN-protected, verified server-side)
 > or from Home Assistant. No cloud, Python stdlib only.
 
-## Tính năng (v0.1.4)
+## Tính năng (v0.1.5)
 
 - Đếm phút xem theo app đang mở trên TV (qua entity `webostv` trong HA),
   loại trừ được app/cổng HDMI (vd trình duyệt, HDMI cắm TVBox).
@@ -19,7 +19,7 @@ Chỉnh được **cả từ TV lẫn từ Home Assistant**, có **mã PIN** ch�
 - Nhắc trên TV khi còn **10 phút** và **2 phút** (toast).
 - Hết giờ / tới giờ ngủ / bấm **Khóa ngay**: TV tự mở **trang khóa đỏ toàn
   màn hình** — ảnh nền có lời nhắn vẽ sẵn (tự đặt được trong cài đặt, trống
-  thì theo lý do khóa), bàn phím PIN giữa màn hình, tắt tiếng; trẻ thoát
+  thì theo lý do khóa), nhập PIN bằng phím số remote (bàn phím trên màn hình ẩn), tắt tiếng; trẻ thoát
   sang app khác sẽ bị
   **kéo về trang khóa** (watchdog enforce mọi trạng thái khóa; khóa thủ công
   kéo về cả từ app loại trừ). Thoát khóa xem tiếp vẫn **tính vào hạn mức**.
@@ -35,7 +35,7 @@ Chỉnh được **cả từ TV lẫn từ Home Assistant**, có **mã PIN** ch�
 ## Bảo mật — đọc trước khi cài
 
 - PIN lưu dạng **hash PBKDF2-SHA256 + salt** trong `/data`, không lưu PIN gốc,
-  kiểm tra phía server. Sai PIN 3 lần bị khóa nhập 5 phút.
+  kiểm tra phía server. Sai PIN 3 lần bị khóa nhập 5 phút. Mỗi đợt khóa mới hủy session trình duyệt TV, luôn phải nhập PIN lại.
 - Panel trong HA (ingress) đã qua đăng nhập HA nên không hỏi PIN. Trang trên TV
   qua cổng LAN **bắt buộc nhập PIN** mới vào được cài đặt.
 - ⚠️ **Cổng 8765 chỉ dùng trong mạng LAN nhà. Tuyệt đối không mở (port-forward)
@@ -54,8 +54,8 @@ Chỉnh được **cả từ TV lẫn từ Home Assistant**, có **mã PIN** ch�
      này để mở trang khóa. Để trống thì không khóa được bằng trang đỏ.
    - `api_secret`: chuỗi bí mật tự đặt, để scripts HA gọi API add-on
      (khớp với `tv_guard_api_secret` trong `secrets.yaml`).
-   - `launch_mode`: giữ `launcher_launch`; nếu TV không mở trang khóa,
-     thử `launcher_open`.
+   - `launch_mode`: giữ `launcher_open` (mặc định, đã kiểm chứng trên TV thật);
+     `launcher_launch` chỉ là dự phòng.
    - `tv_port`: để `0` (tự nhận diện host port). Chỉ điền khi đã đổi host
      port mà add-on không tự nhận diện được, xem mục trùng cổng bên dưới.
 3. Start add-on, mở **panel TV Guard** ở sidebar HA → **đặt mã PIN lần đầu**.

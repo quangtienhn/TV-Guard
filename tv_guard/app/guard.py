@@ -13,7 +13,7 @@ import time
 from datetime import date, datetime, timedelta
 from xml.sax.saxutils import escape as xml_escape
 
-VERSION = "0.1.4"
+VERSION = "0.1.5"
 
 DEFAULT_SETTINGS = {
     "enabled": True,
@@ -88,6 +88,10 @@ def default_state(today: date) -> dict:
         "warned_2": False,
         "current_app": "",
         "current_source": "",
+        # Last counted foreground app/source before the lock page took
+        # over, so bonus/parent/unlock can send the TV back there.
+        "last_app": "",
+        "last_source": "",
         "pin": None,  # {"salt": hex, "hash": hex} or None when unset
         "pin_failed_attempts": 0,
         "pin_locked_until": 0.0,
@@ -167,6 +171,10 @@ def tick(settings: dict, state: dict, now: datetime, tv_state: str,
     state["current_source"] = source or ""
     now_epoch = now.timestamp()
     tv_on = (tv_state or "").lower() not in TV_OFF_STATES
+    counted = is_counted(settings, tv_state, app_id, source)
+    if counted and app_id != LOCK_BROWSER_APP:
+        state["last_app"] = app_id or ""
+        state["last_source"] = source or ""
 
     if not settings.get("enabled", True) or parent_active(state, now_epoch):
         if state.get("locked"):
@@ -175,7 +183,6 @@ def tick(settings: dict, state: dict, now: datetime, tv_state: str,
             actions.append("unlock")
         return actions
 
-    counted = is_counted(settings, tv_state, app_id, source)
     # Count even while locked: if the child escapes the lock page and keeps
     # watching, that time still burns quota (the lock page itself is the
     # excluded browser, so sitting on it counts nothing).
@@ -252,6 +259,23 @@ def manual_unlock(state: dict) -> None:
     state["warned_2"] = False
 
 
+def return_target(state: dict):
+    """Where to send the TV when a lock is lifted by bonus/parent/unlock.
+
+    Returns ("source", name) for HDMI inputs, ("app", app_id) for apps,
+    or None when nothing was watched before the lock (unmute only).
+    """
+    app = str(state.get("last_app") or "")
+    source = str(state.get("last_source") or "")
+    if source.upper().startswith("HDMI"):
+        return ("source", source)
+    if app and app != LOCK_BROWSER_APP:
+        return ("app", app)
+    if source:
+        return ("source", source)
+    return None
+
+
 # ------------------------------------------------------------ lock screen
 
 def lock_message_text(settings: dict, lock_reason: str) -> str:
@@ -292,7 +316,7 @@ def render_lock_svg(settings: dict, lock_reason: str) -> str:
   <text font-family="sans-serif" font-size="{font_size}" font-weight="bold"
         fill="#ffffff" text-anchor="middle">{tspans}</text>
   <text x="960" y="1010" font-family="sans-serif" font-size="40"
-        fill="#ffd9d9" text-anchor="middle">Bố mẹ nhập mã PIN bên dưới để mở khóa</text>
+        fill="#ffd9d9" text-anchor="middle">Bấm số trên remote, nhấn OK để mở khóa</text>
 </svg>
 '''
 
@@ -314,7 +338,7 @@ def build_lock_url(host: str, port: int, now_epoch: float) -> str:
 
 PIN_MAX_ATTEMPTS = 3
 PIN_LOCKOUT_SECONDS = 300
-SESSION_IDLE_SECONDS = 600
+SESSION_IDLE_SECONDS = 300
 
 
 def hash_pin(pin: str, salt_hex: str | None = None) -> dict:
@@ -374,3 +398,9 @@ class Sessions:
 
     def revoke(self, token: str | None) -> None:
         self._tokens.pop(token or "", None)
+
+    def revoke_all(self) -> None:
+        """Kill every LAN session. Called when a new lock starts so the
+        TV browser's saved cookie can never skip the PIN on the next
+        lock; a fresh PIN entry is required every lock episode."""
+        self._tokens.clear()

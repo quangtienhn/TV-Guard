@@ -16,7 +16,7 @@ khóa nếu trẻ chuyển sang app khác. Trạng thái lưu trong `/data/state
 | `tv_entity` | Entity `media_player` của TV LG (tích hợp LG webOS TV). |
 | `ha_lan_host` | IP LAN của máy HA, TV dùng để mở trang khóa. Bắt buộc điền. |
 | `api_secret` | Bí mật cho scripts HA gọi `/api/action` (header `X-Api-Secret`). Để trống = tắt đường này. |
-| `launch_mode` | `launcher_launch` (mặc định) hoặc `launcher_open` nếu TV không mở trang khóa. |
+| `launch_mode` | `launcher_open` (mặc định, kiểm chứng trên TV thật) hoặc `launcher_launch` dự phòng. |
 | `tv_port` | `0` = tự nhận diện host port qua Supervisor. Điền số cổng (vd `8766`) để ép dùng cổng đó cho URL trang khóa. |
 
 ## PIN
@@ -39,7 +39,7 @@ giờ ngủ / khóa thủ công). Xem `app_id` thật của từng app ở
 
 Trang khóa mở trên trình duyệt sẵn của TV, không cần cài app lên TV.
 URL trang khóa có cache-bust mỗi lần launch để TV không hiện trang cũ
-bị cache; bàn phím PIN nằm giữa màn hình, nhập bằng phím số remote.
+bị cache; nhập PIN bằng phím số remote rồi nhấn OK (bàn phím trên màn hình ẩn, có nút hiện dự phòng). Thưởng +15/chế độ bố mẹ/mở khóa khi đang khóa sẽ tắt mute và quay lại app đang xem trước đó.
 
 ## Lưu ý
 
