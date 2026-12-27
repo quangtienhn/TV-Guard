@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.3.0
+
+- **Bỏ hẳn click chuột tay khi nhập PIN (SSAP auto-click)**: trang web
+  đã cạn trick (0.1.5–0.2.0), nên add-on tự ghép nối thẳng với TV qua
+  SSAP websocket (`wss://<tv>:3001`, dự phòng `ws://<tv>:3000`),
+  websocket client tự viết bằng stdlib (vẫn không dependency). Điền
+  option mới `tv_host` (IP TV; trống = tắt, giữ nguyên hành vi 0.2.0),
+  vào panel bấm **Ghép nối TV**, TV hiện prompt thì bấm Đồng ý một lần;
+  client-key lưu trong `/data/state.json`, không lộ qua API/log. Sau mỗi
+  lần mở trang khóa, add-on xin pointer input socket
+  (`com.webos.service.networkinput/getPointerInputSocket`) và tự gửi một
+  click vào giữa màn hình để trang nhận focus — nhập PIN bằng phím số
+  remote ngay, không di chuột. Chỉ click khi vẫn đang khóa và trình
+  duyệt đang ở tiền cảnh; lỗi thì im lặng quay về click tay như 0.2.0.
+  Panel có trạng thái ghép nối + nút **Gửi click thử** (chỉ trong panel
+  HA). Manifest đăng ký không chữ ký trước (webOS mới blacklist chứng
+  chỉ ký cũ), bị từ chối mới thử manifest ký cổ điển cho firmware cũ.
+  **Chưa kiểm chứng trên TV thật**: prompt ghép nối và click tự động có
+  kích hoạt PIN không.
+- **Tắt Guard khi đang khóa = Mở khóa**: bấm Tắt Guard lúc trang khóa
+  đang hiện thì TV quay về app/nguồn đang xem trước khóa và bỏ mute,
+  giống nút Mở khóa. Không đang khóa hoặc tiền cảnh không phải trang
+  khóa thì không điều hướng gì cả.
+- **Thiết kế lại giao diện**: hệ thống lưới nút đều nhau (cùng chiều
+  cao/bo góc/cỡ chữ, khoảng cách đều), chia cụm Thưởng / Điều khiển /
+  Đặt lại với nhãn cụm, màu trầm hài hòa theo cụm (thưởng xanh dương,
+  mở khóa xanh lá, đặt lại hổ phách, bố mẹ tím, khóa đỏ, guard xám),
+  bỏ emoji trên nút. Header trạng thái thành 3 thẻ số liệu đều nhau
+  (Phiên này / Hôm nay / Còn lại). Form cài đặt 2 cột đều, ô nhập đầy
+  cột. Áp dụng cả panel HA (gọn) lẫn trang TV (lớn), sáng/tối theo hệ
+  thống; giữ nguyên chức năng, `aria-disabled` + lý do, điều hướng mũi
+  tên dừng ở cuối không cuộn tròn.
+
 ## 0.2.0
 
 - **PIN một click, không cần ngắm nút**: fullMode (0.1.9) cũng không

@@ -1,5 +1,5 @@
 name: TV Guard
-version: "0.2.0"
+version: "0.3.0"
 slug: tv_guard
 description: Giới hạn giờ xem TV LG (webOS) cho trẻ, chỉnh từ TV (PIN) và Home Assistant
 url: https://github.com/quangtienhn/TV-Guard
@@ -25,9 +25,11 @@ options:
   api_secret: ""
   launch_mode: full
   tv_port: 0
+  tv_host: ""
 schema:
   tv_entity: str
   ha_lan_host: str
   api_secret: password
   launch_mode: list(full|launcher_open|launcher_launch)
   tv_port: int(0,65535)
+  tv_host: str

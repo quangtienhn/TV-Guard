@@ -6,91 +6,147 @@
 <title>TV Guard</title>
 <style>
   * { box-sizing: border-box; }
-  /* Light/dark follows the system (HA app / TV browser) setting. */
-  :root { --bg:#101418; --fg:#f2f5f7; --card:rgba(255,255,255,.08);
-          --muted:#b9c4cc; --btn2:#39434c; --btn2-fg:#fff;
-          --input-bg:#fff; --input-fg:#111; color-scheme: dark; }
-  @media (prefers-color-scheme: light) {
-    :root { --bg:#f2f5f7; --fg:#16222c; --card:rgba(10,30,50,.07);
-            --muted:#51636f; --btn2:#d8e0e7; --btn2-fg:#16222c;
-            --input-bg:#fff; --input-fg:#111; color-scheme: light; }
+  /* Design system: one radius, one button height per context, equal
+     grid cells, muted colour per action group. Light/dark follows
+     the system (HA app / TV browser) setting. */
+  :root {
+    --bg:#10151b; --surface:#1a212b; --surface2:#232d3a;
+    --fg:#eef2f6; --muted:#9fb0bf; --border:#2e3a48;
+    --bonus:#2f5da3; --unlock:#1e7a46; --reset:#a85f14;
+    --parent:#6547b8; --danger:#b0332b; --guard:#3c4652;
+    --neutral:#2c6e8f; --focus:#f5c542;
+    --input-bg:#f4f7fa; --input-fg:#141c24;
+    --radius:12px; --gap:12px; --btn-h:58px; --fs:22px;
+    color-scheme: dark;
   }
-  body { margin:0; font-family: sans-serif; background:var(--bg);
-         color:var(--fg); font-size:24px; }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg:#eef1f5; --surface:#ffffff; --surface2:#e6ecf2;
+      --fg:#17222d; --muted:#5b6d7d; --border:#d3dce4;
+      --input-bg:#ffffff; --input-fg:#141c24;
+      color-scheme: light;
+    }
+  }
+  body { margin:0; font-family:system-ui, "Segoe UI", sans-serif;
+         background:var(--bg); color:var(--fg); font-size:var(--fs);
+         line-height:1.45; }
   body.locked { background:#8f0f0f; color:#fff; }
-  main { max-width:1100px; margin:0 auto; padding:32px; }
-  h1 { font-size:52px; margin:0 0 8px; }
-  h2 { font-size:32px; margin:32px 0 12px; }
-  .big { font-size:40px; font-weight:700; }
+  main { max-width:1080px; margin:0 auto; padding:28px 24px 40px; }
+  h1 { font-size:34px; margin:0 0 4px; letter-spacing:.2px; }
+  h2 { font-size:24px; margin:0 0 14px; }
   .muted { color:var(--muted); }
   body.locked .muted { color:#ffd9d9; }
-  .card { background:var(--card); border-radius:16px; padding:24px;
-          margin:16px 0; }
-  button, input, select { font-size:26px; padding:14px 22px; margin:6px;
-    border-radius:12px; border:3px solid transparent; }
-  button { background:#1f6feb; color:#fff; cursor:pointer; }
-  button.danger { background:#c62828; }
-  /* Unlock is dark green, clearly different from the blue bonus row. */
-  button.unlock { background:#1b7a43; color:#fff; font-weight:700; }
-  /* Every action button has a solid background, colour-coded by group:
-     bonus blue, unlock green, reset amber, parent purple, lock red,
-     guard dark grey. Unavailable actions stay focusable (aria-disabled,
-     dimmed) so arrow navigation can land on them and explain why. */
-  button.reset { background:#b45309; color:#fff; }
-  button.parent { background:#7c3aed; color:#fff; }
-  button.guard { background:#374151; color:#fff; }
-  button[aria-disabled="true"] { opacity:.55; filter:saturate(.55); }
-  /* Remote focus must be obvious from across the room: background
-     colour change + slow pulse, not just a border. */
+  .card { background:var(--surface); border:1px solid var(--border);
+          border-radius:16px; padding:22px; margin:16px 0; }
+  .hidden { display:none !important; }
+  #msg { min-height:32px; color:var(--focus); font-weight:600; }
+
+  /* Stat tiles: session / today / remaining, equal cells. */
+  .stat-grid { display:grid; grid-template-columns:repeat(3, 1fr);
+               gap:var(--gap); margin-bottom:10px; }
+  .stat { background:var(--surface2); border:1px solid var(--border);
+          border-radius:var(--radius); padding:14px 16px; }
+  .stat .label { font-size:.72em; text-transform:uppercase;
+                 letter-spacing:.08em; color:var(--muted);
+                 font-weight:600; }
+  .stat .value { font-size:1.7em; font-weight:700; line-height:1.15;
+                 font-variant-numeric:tabular-nums; }
+  .stat .sub { font-size:.8em; color:var(--muted);
+               font-variant-numeric:tabular-nums; }
+  #status-detail { font-size:.85em; margin:4px 0 6px; }
+
+  /* Action groups on an equal-cell grid: every button same height,
+     radius and type size; only the group colour differs. */
+  .group-label { font-size:.72em; text-transform:uppercase;
+                 letter-spacing:.08em; color:var(--muted);
+                 font-weight:600; margin:16px 0 8px; }
+  .action-grid { display:grid; gap:var(--gap);
+                 grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); }
+  #bonus-buttons { display:contents; }
+  button { height:var(--btn-h); padding:0 16px; margin:0;
+           border-radius:var(--radius); border:2px solid transparent;
+           background:var(--bonus); color:#fff; cursor:pointer;
+           font:inherit; font-size:.92em; font-weight:600;
+           display:inline-flex; align-items:center; justify-content:center;
+           text-align:center; line-height:1.2; }
+  button.unlock { background:var(--unlock); }
+  button.reset { background:var(--reset); }
+  button.parent { background:var(--parent); }
+  button.danger { background:var(--danger); }
+  button.guard { background:var(--guard); }
+  button.neutral { background:var(--neutral); }
+  /* Unavailable: dimmed evenly, still arrow-focusable (aria-disabled),
+     pressing explains why. */
+  button[aria-disabled="true"] { opacity:.48; filter:saturate(.5); }
   @keyframes focus-pulse {
-    0%, 100% { filter:brightness(1); box-shadow:0 0 0 4px rgba(255,213,79,.85); }
-    50% { filter:brightness(1.45); box-shadow:0 0 0 9px rgba(255,213,79,.35); }
+    0%, 100% { filter:brightness(1.08);
+               box-shadow:0 0 0 3px var(--focus); }
+    50% { filter:brightness(1.3);
+          box-shadow:0 0 0 6px rgba(245,197,66,.45); }
   }
   button:focus, input:focus, select:focus {
-    outline:none; border-color:#ffd54f;
+    outline:none; border-color:var(--focus);
     animation:focus-pulse 1.2s ease-in-out infinite; }
   @media (prefers-reduced-motion: reduce) {
     button:focus, input:focus, select:focus { animation:none;
-      filter:brightness(1.35);
-      box-shadow:0 0 0 6px rgba(255,213,79,.8); }
+      filter:brightness(1.25); box-shadow:0 0 0 4px var(--focus); }
   }
-  label { display:block; margin:14px 0 4px; }
-  input[type=number], input[type=time], input[type=text], input[type=password],
-  select { background:var(--input-bg); color:var(--input-fg); }
-  input[type=number], input[type=time], input[type=text], input[type=password] {
-    width:260px; }
-  input[type=text].wide { width:640px; max-width:90%; }
-  /* Visible PIN field: a real input the webOS browser can focus, so
-     remote digit keys land in it. Password masking shows dots only. */
-  #pin-input { font-size:52px; letter-spacing:16px; text-align:center;
-               width:340px; max-width:90%; }
-  body.compact #pin-input { font-size:26px; letter-spacing:8px; width:220px; }
-  #seen-apps label { display:block; margin:6px 0; }
+
+  /* Settings form: two equal columns, inputs fill their cell. */
+  .form-grid { display:grid; grid-template-columns:1fr 1fr;
+               gap:6px 22px; }
+  .form-grid .wide-cell { grid-column:1 / -1; }
+  label { display:block; margin:10px 0 4px; font-size:.92em; }
+  input, select { font:inherit; font-size:.92em; height:var(--btn-h);
+    padding:0 14px; margin:6px 0 0; width:100%;
+    border-radius:var(--radius); border:2px solid var(--border);
+    background:var(--input-bg); color:var(--input-fg); }
+  input[type=checkbox] { width:26px; height:26px; vertical-align:-6px;
+                         margin:0 8px 0 0; }
+  #seen-apps label { display:flex; align-items:center; gap:4px;
+                     background:var(--surface2);
+                     border:1px solid var(--border);
+                     border-radius:var(--radius); padding:10px 14px;
+                     margin:8px 0; }
   #seen-apps .app-id { color:var(--muted); font-size:.82em; }
-  .hidden { display:none; }
-  #msg { min-height:36px; color:#ffd54f; font-weight:700; }
+  .form-actions { display:grid; gap:var(--gap); margin-top:18px;
+                  grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); }
 
-  /* HA ingress panel: compact, HA-like typography. The TV page (no
-     ingress) keeps the large type above. */
-  body.compact { font-size:15px; }
-  body.compact main { max-width:860px; padding:16px; }
-  body.compact h1 { font-size:22px; }
-  body.compact h2 { font-size:17px; margin:16px 0 8px; }
-  body.compact .big { font-size:20px; }
-  body.compact .card { padding:14px; margin:10px 0; border-radius:10px; }
-  body.compact button, body.compact input, body.compact select {
-    font-size:15px; padding:8px 12px; margin:4px; border-radius:8px;
-    border-width:2px; }
-  body.compact label { margin:8px 0 2px; }
-  body.compact input[type=number], body.compact input[type=time],
-  body.compact input[type=text], body.compact input[type=password] {
-    width:190px; }
-  body.compact input[type=text].wide { width:520px; max-width:92%; }
+  /* PIN entry */
+  #pin-input { font-size:52px; letter-spacing:16px; text-align:center;
+               width:360px; max-width:90%; height:84px; margin:0 auto;
+               display:block; font-variant-numeric:tabular-nums; }
+  #pin-pad { display:grid; grid-template-columns:repeat(5, 1fr);
+             gap:10px; max-width:640px; margin:16px auto 10px; }
+  #pin-pad button { height:64px; font-size:30px; font-weight:700;
+                    background:#24466e; }
+  .pin-actions { display:grid; grid-template-columns:1fr 1fr;
+                 gap:10px; max-width:640px; margin:0 auto; }
+  .pin-actions button { height:58px; font-size:22px; }
+  #pin-hint { display:none; }
+  body.locked #pin-hint { display:block; font-size:28px; margin:12px 0 4px; }
+
+  /* HA ingress panel: same system, compact scale. */
+  body.compact { --btn-h:42px; --fs:15px; --gap:10px; --radius:10px; }
+  body.compact main { max-width:880px; padding:16px 16px 28px; }
+  body.compact h1 { font-size:21px; }
+  body.compact h2 { font-size:16px; margin-bottom:10px; }
+  body.compact .card { padding:16px; margin:12px 0; border-radius:12px; }
+  body.compact .stat .value { font-size:1.45em; }
+  body.compact .action-grid {
+    grid-template-columns:repeat(auto-fit, minmax(158px, 1fr)); }
+  body.compact #pin-input { font-size:26px; letter-spacing:8px;
+                            width:230px; height:52px; }
+  body.compact #pin-pad button { height:46px; font-size:20px; }
+  body.compact .pin-actions button { height:42px; font-size:15px; }
   body.compact #msg { min-height:22px; }
+  @media (max-width:640px) {
+    .form-grid { grid-template-columns:1fr; }
+    .stat-grid { grid-template-columns:1fr 1fr 1fr; }
+  }
 
-  /* Lock screen on the TV: one 1080p screen, no scrolling. The message
-     is drawn into the background image (lock-bg.svg); the PIN pad sits
-     centred over it, always inside the viewport. */
+  /* Lock screen on the TV: one 1080p screen, no scrolling. Message is
+     drawn into the background image; PIN card centred over it. */
   body.locked { background-size:cover; background-position:center;
                 background-repeat:no-repeat; height:100vh; overflow:hidden; }
   body.locked main { max-width:820px; height:100vh; padding:2vh 24px;
@@ -99,25 +155,13 @@
   body.locked h1 { display:none; }
   body.locked #lock-message { display:none; }
   body.locked #lock-view .muted { display:none; }
-  body.locked #msg { text-align:center; font-size:30px; min-height:40px;
+  body.locked #msg { text-align:center; font-size:28px; min-height:38px;
                      text-shadow:0 2px 6px rgba(0,0,0,.8); }
-  body.locked #pin-view { background:rgba(0,0,0,.55); text-align:center;
-                          margin:0 0 3vh; padding:16px 24px 20px; }
-  body.locked #pin-view h2 { margin:0 0 6px; font-size:34px; }
-  body.locked #pin-input { font-size:56px; }
-  /* The number pad is visible immediately on the lock screen — no
-     "show keyboard" step. Verified on a real TV (v0.1.5-v0.1.9):
-     the webOS browser delivers NO remote key (digits, arrows or OK)
-     to the page before the first pointer click, whatever the page
-     does (autofocus, any-key handler, fullMode launch). So the flow
-     is one aim-free pointer click anywhere, then remote digits. */
-  #pin-pad { display:grid; grid-template-columns:repeat(5, 1fr);
-             gap:10px; max-width:640px; margin:10px auto; }
-  #pin-pad button { margin:0; padding:14px 0; font-size:34px;
-                    font-weight:700; background:#1e3a5f; color:#fff; }
-  #pin-hint { display:none; }
-  body.locked #pin-hint { display:block; font-size:30px; margin:10px 0; }
-  #bonus-buttons button { margin-right:2px; }
+  body.locked #pin-view { background:rgba(10,14,20,.72);
+                          border-color:rgba(255,255,255,.25);
+                          text-align:center; margin:0 0 3vh;
+                          padding:20px 28px 24px; }
+  body.locked #pin-view h2 { margin:0 0 10px; font-size:32px; }
 </style>
 </head>
 <body>
@@ -137,23 +181,51 @@
            aria-label="Nhập mã PIN bằng phím số trên remote">
     <p id="pin-hint">Bấm OK chuột bay một lần rồi nhập PIN bằng phím số</p>
     <div id="pin-pad"></div>
-    <button class="reset" id="pin-clear">Xóa</button>
-    <button class="unlock" id="pin-submit">Mở</button>
+    <div class="pin-actions">
+      <button class="reset" id="pin-clear">Xóa</button>
+      <button class="unlock" id="pin-submit">Mở khóa</button>
+    </div>
   </section>
 
   <section id="main-view" class="hidden">
     <div class="card">
-      <div class="big" id="status-line">Đang tải…</div>
+      <div class="stat-grid">
+        <div class="stat"><div class="label">Phiên này</div>
+          <div class="value" id="stat-session">—</div>
+          <div class="sub" id="stat-session-sub"></div></div>
+        <div class="stat"><div class="label">Hôm nay</div>
+          <div class="value" id="stat-day">—</div>
+          <div class="sub" id="stat-day-sub"></div></div>
+        <div class="stat"><div class="label">Còn lại</div>
+          <div class="value" id="stat-remaining">—</div>
+          <div class="sub">phút</div></div>
+      </div>
       <div class="muted" id="status-detail"></div>
-      <div>
-        <button id="btn-unlock" class="unlock hidden">🔓 Mở khóa</button>
+      <div class="group-label">Thưởng thêm giờ</div>
+      <div class="action-grid">
+        <button id="btn-unlock" class="unlock hidden">Mở khóa</button>
         <span id="bonus-buttons"></span>
-        <button id="btn-reset-bonus" class="reset">↩ Đặt lại giờ thưởng</button>
-        <button id="btn-reset-day" class="reset">🧹 Đặt lại bộ đếm hôm nay</button>
-        <button id="btn-parent" class="parent">👔 Bố mẹ xem 2 giờ</button>
+      </div>
+      <div class="group-label">Điều khiển</div>
+      <div class="action-grid">
+        <button id="btn-parent" class="parent">Bố mẹ xem 2 giờ</button>
         <button id="btn-parent-off" class="parent">Tắt chế độ bố mẹ</button>
-        <button id="btn-lock" class="danger">🔒 Khóa ngay</button>
+        <button id="btn-lock" class="danger">Khóa ngay</button>
         <button id="btn-enabled" class="guard">Bật/tắt Guard</button>
+      </div>
+      <div class="group-label">Đặt lại</div>
+      <div class="action-grid">
+        <button id="btn-reset-bonus" class="reset">Đặt lại giờ thưởng</button>
+        <button id="btn-reset-day" class="reset">Đặt lại bộ đếm hôm nay</button>
+      </div>
+    </div>
+
+    <div class="card hidden" id="ssap-card">
+      <h2>Tự động kích hoạt nhập PIN (SSAP)</h2>
+      <p class="muted" id="ssap-status">Đang tải…</p>
+      <div class="action-grid">
+        <button id="btn-ssap-pair" class="neutral">Ghép nối TV</button>
+        <button id="btn-ssap-test" class="guard">Gửi click thử</button>
       </div>
     </div>
 
@@ -168,6 +240,7 @@
 
     <div class="card">
       <h2>Cài đặt</h2>
+      <div class="form-grid">
       <label>Hạn mức ngày thường (phút)
         <input type="number" id="set-weekday" min="0" max="1440"></label>
       <label>Hạn mức cuối tuần (phút)
@@ -178,28 +251,29 @@
         <input type="number" id="set-session-weekend" min="0" max="1440"></label>
       <label>Nghỉ bao lâu thì tính phiên mới (phút)
         <input type="number" id="set-session-gap" min="1" max="60"></label>
-      <label>Các mức thưởng (phút, cách nhau dấu phẩy, tối đa 8 mức)
+      <label class="wide-cell">Các mức thưởng (phút, cách nhau dấu phẩy, tối đa 8 mức)
         <input type="text" class="wide" id="set-bonus-options"></label>
-      <label><input type="checkbox" id="set-sleep-enabled"> Bật giờ ngủ</label>
+      <label class="wide-cell"><input type="checkbox" id="set-sleep-enabled"> Bật giờ ngủ</label>
       <label>Giờ ngủ bắt đầu <input type="time" id="set-sleep-start"></label>
       <label>Giờ ngủ kết thúc <input type="time" id="set-sleep-end"></label>
-      <label>App nào được tính giờ / bị khóa
+      <label class="wide-cell">App nào được tính giờ / bị khóa
         <select id="set-count-mode">
           <option value="all">Tất cả app (trừ app loại trừ bên dưới)</option>
           <option value="selected">Chỉ các app đã tick bên dưới</option>
         </select></label>
-      <div id="seen-apps"></div>
-      <label>Thêm app_id tính giờ thủ công (cách nhau dấu phẩy, nếu app chưa từng mở)
+      <div id="seen-apps" class="wide-cell"></div>
+      <label class="wide-cell">Thêm app_id tính giờ thủ công (cách nhau dấu phẩy, nếu app chưa từng mở)
         <input type="text" class="wide" id="set-counted-manual"></label>
-      <label>App loại trừ (app_id, cách nhau dấu phẩy)
+      <label class="wide-cell">App loại trừ (app_id, cách nhau dấu phẩy)
         <input type="text" class="wide" id="set-excluded-apps"></label>
-      <label>Cổng/nguồn loại trừ (cách nhau dấu phẩy, vd HDMI 2)
+      <label class="wide-cell">Cổng/nguồn loại trừ (cách nhau dấu phẩy, vd HDMI 2)
         <input type="text" class="wide" id="set-excluded-sources"></label>
-      <label>Lời nhắn trên màn hình khóa (trống = mặc định theo lý do khóa)
+      <label class="wide-cell">Lời nhắn trên màn hình khóa (trống = mặc định theo lý do khóa)
         <input type="text" class="wide" id="set-lock-message" maxlength="200"></label>
-      <div>
-        <button id="btn-save-settings">💾 Lưu cài đặt</button>
-        <button id="btn-reset-usage" class="reset">🧹 Đặt lại bộ đếm hôm nay</button>
+      </div>
+      <div class="form-actions">
+        <button id="btn-save-settings">Lưu cài đặt</button>
+        <button id="btn-reset-usage" class="reset">Đặt lại bộ đếm hôm nay</button>
       </div>
     </div>
   </section>
@@ -265,6 +339,9 @@ async function refresh() {
   // PIN pad is always right there on the TV/lock page: no extra button
   // press before typing the PIN with the remote.
   show("pin-view", !data.authed && data.pin_set);
+  $("pin-hint").textContent = data.auto_click
+    ? "Nhập PIN bằng phím số trên remote"
+    : "Bấm OK chuột bay một lần rồi nhập PIN bằng phím số";
   show("main-view", !!data.authed);
   // Grab remote-key focus the moment the PIN screen appears (and keep it
   // if focus is nowhere), so digits + OK work with no pointer click.
@@ -281,17 +358,18 @@ async function refresh() {
     message("");
   }
   if (data.authed) {
-    $("status-line").textContent = data.session_limit_minutes > 0
-      ? `Phiên này: ${data.session_used_minutes}/${data.session_limit_minutes}` +
-        ` · Hôm nay: ${data.used_minutes}/${data.limit_minutes}` +
-        ` · còn ${Math.max(0, data.remaining_minutes)} phút`
-      : `Đã xem ${data.used_minutes} / ${data.limit_minutes} phút · còn ${Math.max(0, data.remaining_minutes)} phút`;
+    $("stat-session").textContent = data.session_used_minutes;
+    $("stat-session-sub").textContent = data.session_limit_minutes > 0
+      ? `/ ${data.session_limit_minutes} phút` : "không giới hạn phiên";
+    $("stat-day").textContent = data.used_minutes;
+    $("stat-day-sub").textContent = `/ ${data.limit_minutes} phút`;
+    $("stat-remaining").textContent = Math.max(0, data.remaining_minutes);
     renderBonusButtons(data.bonus_options || []);
     // Unlock sits first in the action row, shown only while locked.
     show("btn-unlock", !!data.locked);
     const bonus = data.bonus_minutes || 0;
     $("btn-reset-bonus").textContent =
-      `↩ Đặt lại giờ thưởng (đang +${bonus} phút)`;
+      `Đặt lại giờ thưởng (đang +${bonus} phút)`;
     // Unavailable actions use aria-disabled, never the disabled
     // attribute: a truly disabled button is skipped by arrow-key
     // navigation and looks washed out. These stay focusable, dimmed,
@@ -347,6 +425,7 @@ async function refresh() {
       $("set-count-mode").value = data.settings.count_mode || "all";
     }
     if (data.settings) renderSeenApps(data);
+    renderSsap(data);
   }
 }
 
@@ -390,11 +469,47 @@ function renderBonusButtons(options) {
   box.innerHTML = "";
   for (const minutes of options) {
     const b = document.createElement("button");
-    b.textContent = `➕ ${minutes} phút`;
+    b.textContent = `+ ${minutes} phút`;
     b.onclick = () => action("bonus", {minutes});
     box.appendChild(b);
   }
 }
+function renderSsap(data) {
+  // Pairing controls live in the HA panel only (ingress).
+  show("ssap-card", !!data.ingress);
+  if (!data.ingress || !data.ssap) return;
+  const ss = data.ssap;
+  $("ssap-status").textContent = !ss.configured
+    ? "Chưa điền tv_host (IP của TV) trong Configuration của add-on. " +
+      "Điền xong, restart add-on rồi quay lại đây ghép nối một lần; " +
+      "sau đó màn hình khóa tự nhận click, nhập PIN bằng phím số ngay."
+    : ss.pairing
+      ? (ss.prompt_shown
+          ? "TV đang hiện yêu cầu ghép nối — bấm Đồng ý trên TV."
+          : "Đang kết nối tới TV…")
+      : ss.paired
+        ? `Đã ghép nối với TV ${ss.tv_host}. Màn hình khóa sẽ tự nhận ` +
+          "click để nhập PIN bằng phím số ngay." +
+          (ss.last_error ? ` Lần click gần nhất lỗi: ${ss.last_error}` : "")
+        : `Chưa ghép nối với TV ${ss.tv_host}. Bấm Ghép nối TV rồi ` +
+          "Đồng ý trên màn hình TV." +
+          (ss.last_error ? ` Lỗi gần nhất: ${ss.last_error}` : "");
+  setUnavailable("btn-ssap-pair", !ss.configured || ss.pairing,
+                 !ss.configured ? "Điền tv_host trong Configuration trước."
+                                : "Đang ghép nối rồi.");
+  $("btn-ssap-pair").textContent = ss.paired ? "Ghép nối lại" : "Ghép nối TV";
+  setUnavailable("btn-ssap-test", !ss.paired,
+                 "Ghép nối TV trước đã.");
+}
+$("btn-ssap-pair").onclick = () => {
+  if (blocked("btn-ssap-pair")) return;
+  message("Đang ghép nối — nhìn lên TV và bấm Đồng ý.");
+  action("ssap_pair");
+};
+$("btn-ssap-test").onclick = () => {
+  if (blocked("btn-ssap-test")) return;
+  action("ssap_test_click");
+};
 $("btn-parent").onclick = () => { if (!blocked("btn-parent")) action("parent2h"); };
 $("btn-parent-off").onclick = () => { if (!blocked("btn-parent-off")) action("parent_off"); };
 $("btn-lock").onclick = () => { if (!blocked("btn-lock")) action("lock"); };

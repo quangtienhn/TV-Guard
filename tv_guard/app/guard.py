@@ -13,7 +13,7 @@ import time
 from datetime import date, datetime, timedelta
 from xml.sax.saxutils import escape as xml_escape
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 
 DEFAULT_SETTINGS = {
     "enabled": True,
@@ -123,6 +123,10 @@ def default_state(today: date) -> dict:
         "pin": None,  # {"salt": hex, "hash": hex} or None when unset
         "pin_failed_attempts": 0,
         "pin_locked_until": 0.0,
+        # SSAP pairing for auto pointer-click on the lock screen.
+        # client-key is a credential: /data only, never via API/log.
+        "ssap_client_key": None,
+        "ssap_paired_host": "",
     }
 
 
@@ -491,6 +495,17 @@ def manual_unlock(state: dict) -> None:
     state["lock_reason"] = ""
     state["warned_10"] = False
     state["warned_2"] = False
+
+
+def should_return_on_disable(was_locked: bool, locked_after: bool,
+                             enabled_after: bool, current_app: str) -> bool:
+    """Disabling the Guard while the lock page is up must behave like
+    Unlock: send the TV back to the pre-lock app/source and unmute.
+    Only when a lock was actually showing (locked + browser in the
+    foreground); otherwise disabling must not yank the screen away
+    from whatever is being watched."""
+    return (was_locked and not locked_after and not enabled_after
+            and current_app == LOCK_BROWSER_APP)
 
 
 def return_target(state: dict):

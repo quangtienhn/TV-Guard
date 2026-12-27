@@ -276,7 +276,7 @@ class TestUiRelativeApiPaths(unittest.TestCase):
     def test_compact_panel_only_under_ingress(self):
         # HA panel gets compact type; TV page keeps large type.
         self.assertIn('classList.toggle("compact", !!data.ingress)', self.ui)
-        self.assertIn("body.compact { font-size:15px; }", self.ui)
+        self.assertIn("body.compact { --btn-h:42px; --fs:15px;", self.ui)
 
     def test_lock_screen_fits_one_screen_with_bg_image(self):
         self.assertIn('url("lock-bg.svg?r=${bgKey}&t=${Date.now()}")', self.ui)
@@ -764,7 +764,9 @@ class TestPinInputFocus(unittest.TestCase):
         self.assertIn('document.activeElement.id === "pin-input"', self.ui)
 
     def test_session_status_line_and_settings_fields(self):
-        self.assertIn("Phiên này: ${data.session_used_minutes}", self.ui)
+        self.assertIn('id="stat-session"', self.ui)
+        self.assertIn('$("stat-day").textContent = data.used_minutes;', self.ui)
+        self.assertIn('id="stat-remaining"', self.ui)
         self.assertIn('id="set-session-weekday"', self.ui)
         self.assertIn('id="set-session-weekend"', self.ui)
         self.assertIn('id="set-session-gap"', self.ui)
@@ -947,9 +949,10 @@ class TestResetDayAndAnyKeyPin(unittest.TestCase):
         ui = (Path(__file__).resolve().parents[1] / "app" / "ui.html") \
             .read_text(encoding="utf-8")
         # Solid colour-coded groups, no washed-out secondary buttons.
-        self.assertIn("button.reset { background:#b45309", ui)
-        self.assertIn("button.parent { background:#7c3aed", ui)
-        self.assertIn("button.guard { background:#374151", ui)
+        self.assertIn("--reset:#a85f14", ui)
+        self.assertIn("button.reset { background:var(--reset); }", ui)
+        self.assertIn("--parent:#6547b8", ui)
+        self.assertIn("--guard:#3c4652", ui)
         self.assertIn('id="btn-reset-bonus" class="reset"', ui)
         self.assertIn('id="btn-reset-day" class="reset"', ui)
         self.assertIn('id="btn-parent-off" class="parent"', ui)
@@ -969,9 +972,254 @@ class TestResetDayAndAnyKeyPin(unittest.TestCase):
     def test_ui_unlock_colour_focus_pulse_reset_day(self):
         ui = (Path(__file__).resolve().parents[1] / "app" / "ui.html") \
             .read_text(encoding="utf-8")
-        self.assertIn("button.unlock { background:#1b7a43", ui)
+        self.assertIn("--unlock:#1e7a46", ui)
         self.assertIn('class="unlock hidden"', ui)
         self.assertIn("@keyframes focus-pulse", ui)
         self.assertIn("prefers-reduced-motion", ui)
         self.assertIn("btn-reset-day", ui)
         self.assertIn('action("reset_day")', ui)
+
+
+class TestSsapAutoClick(unittest.TestCase):
+    """v0.3.0: add-on pairs with the TV over SSAP and injects the
+    pointer click itself, so no manual mouse click before PIN entry.
+    Mock SSAP server: hello -> getSystemInfo -> register (PROMPT then
+    registered, fragmented) -> getPointerInputSocket -> pointer frames.
+    Real-TV pairing prompt + click activation remain untested here."""
+
+    def test_registration_payload_permissions(self):
+        import ssap
+        payload = ssap.registration_payload()
+        perms = payload["manifest"]["permissions"]
+        self.assertIn("CONTROL_MOUSE_AND_KEYBOARD", perms)
+        self.assertIn("CONTROL_INPUT_TEXT", perms)
+        self.assertEqual(payload["pairingType"], "PROMPT")
+        self.assertNotIn("client-key", payload)
+        self.assertNotIn("signatures", payload["manifest"])
+        with_key = ssap.registration_payload("KEY123")
+        self.assertEqual(with_key["client-key"], "KEY123")
+        signed = ssap.registration_payload(signed=True)
+        self.assertIn("signatures", signed["manifest"])
+
+    def test_pointer_frames_format(self):
+        import ssap
+        self.assertEqual(ssap.CENTER_CLICK_FRAMES[-1], "type:click\n\n")
+        self.assertIn("type:move\ndx:960\ndy:540", ssap.CENTER_CLICK_FRAMES[1])
+        self.assertEqual(ssap.ENTER_FRAME, "type:button\nname:ENTER\n\n")
+        self.assertEqual(
+            ssap.INPUT_SOCKET_URI,
+            "ssap://com.webos.service.networkinput/getPointerInputSocket")
+
+    def test_mock_ssap_pair_and_click(self):
+        import base64 as b64
+        import hashlib
+        import json as js
+        import socket as sock
+        import struct
+        import threading
+        import ssap
+
+        received = {"register": None, "pointer_frames": []}
+        server = sock.socket()
+        server.setsockopt(sock.SOL_SOCKET, sock.SO_REUSEADDR, 1)
+        server.bind(("127.0.0.1", 0))
+        server.listen(4)
+        port = server.getsockname()[1]
+
+        def read_exact(conn, buf, n):
+            while len(buf) < n:
+                chunk = conn.recv(65536)
+                if not chunk:
+                    raise ConnectionError("closed")
+                buf += chunk
+            return buf[:n], buf[n:]
+
+        def handshake(conn):
+            buf = b""
+            while b"\r\n\r\n" not in buf:
+                buf += conn.recv(4096)
+            head, buf = buf.split(b"\r\n\r\n", 1)
+            key = [line.split(":", 1)[1].strip()
+                   for line in head.decode().split("\r\n")
+                   if line.lower().startswith("sec-websocket-key")][0]
+            accept = b64.b64encode(hashlib.sha1(
+                (key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()
+            ).digest()).decode()
+            conn.sendall(("HTTP/1.1 101 Switching Protocols\r\n"
+                          "Upgrade: websocket\r\nConnection: Upgrade\r\n"
+                          f"Sec-WebSocket-Accept: {accept}\r\n\r\n").encode())
+            return buf
+
+        def read_frame(conn, buf):
+            head, buf = read_exact(conn, buf, 2)
+            length = head[1] & 0x7F
+            if length == 126:
+                ext, buf = read_exact(conn, buf, 2)
+                length = struct.unpack(">H", ext)[0]
+            mask, buf = read_exact(conn, buf, 4)
+            payload, buf = read_exact(conn, buf, length)
+            return bytes(b ^ mask[i % 4] for i, b in enumerate(payload)), buf
+
+        def send_frame(conn, payload, fin=True, opcode=1):
+            if isinstance(payload, str):
+                payload = payload.encode()
+            header = bytes([(0x80 if fin else 0) | opcode])
+            if len(payload) < 126:
+                header += bytes([len(payload)])
+            else:
+                header += bytes([126]) + struct.pack(">H", len(payload))
+            conn.sendall(header + payload)
+
+        def serve():
+            # Main SSAP connection.
+            conn, _ = server.accept()
+            buf = handshake(conn)
+            for _ in range(3):  # hello, getSystemInfo, register
+                raw, buf = read_frame(conn, buf)
+                msg = js.loads(raw)
+                if msg.get("type") == "hello":
+                    send_frame(conn, js.dumps(
+                        {"type": "hello", "id": "hello", "payload": {}}))
+                elif msg.get("uri") == "ssap://system/getSystemInfo":
+                    send_frame(conn, js.dumps(
+                        {"type": "response", "id": msg["id"],
+                         "payload": {"returnValue": True}}))
+                elif msg.get("type") == "register":
+                    received["register"] = msg
+                    send_frame(conn, js.dumps(
+                        {"type": "response", "id": "register_0",
+                         "payload": {"pairingType": "PROMPT"}}))
+                    registered = js.dumps(
+                        {"type": "registered", "id": "register_0",
+                         "payload": {"client-key": "MOCK-KEY-123"}})
+                    half = len(registered) // 2
+                    send_frame(conn, registered[:half], fin=False)
+                    send_frame(conn, registered[half:], opcode=0)
+            raw, buf = read_frame(conn, buf)
+            msg = js.loads(raw)
+            assert msg["uri"] == ssap.INPUT_SOCKET_URI, msg
+            send_frame(conn, js.dumps(
+                {"type": "response", "id": msg["id"], "payload": {
+                    "socketPath": f"ws://127.0.0.1:{port}/pointer"}}))
+            # Pointer connection.
+            pconn, _ = server.accept()
+            pbuf = handshake(pconn)
+            for _ in range(3):
+                raw, pbuf = read_frame(pconn, pbuf)
+                received["pointer_frames"].append(raw.decode())
+            pconn.close()
+            conn.close()
+            server.close()
+
+        thread = threading.Thread(target=serve, daemon=True)
+        thread.start()
+        prompts = []
+        original_open = ssap.SsapClient._open
+        ssap.SsapClient._open = lambda self: ssap.WebSocket.connect(
+            f"ws://127.0.0.1:{port}/", timeout=5)
+        try:
+            client = ssap.SsapClient("127.0.0.1")
+            key = client.connect_and_register(
+                register_timeout=10,
+                on_prompt=lambda: prompts.append(True))
+            self.assertEqual(key, "MOCK-KEY-123")
+            self.assertEqual(prompts, [True])
+            client.pointer_click_center()
+            client.close()
+        finally:
+            ssap.SsapClient._open = original_open
+        thread.join(timeout=10)
+        perms = received["register"]["payload"]["manifest"]["permissions"]
+        self.assertIn("CONTROL_MOUSE_AND_KEYBOARD", perms)
+        self.assertEqual(received["pointer_frames"],
+                         list(ssap.CENTER_CLICK_FRAMES))
+
+    def test_ssap_wiring_and_no_key_leak(self):
+        root = Path(__file__).resolve().parents[2]
+        server = (root / "tv_guard" / "app" / "server.py").read_text(
+            encoding="utf-8")
+        ui = (root / "tv_guard" / "app" / "ui.html").read_text(
+            encoding="utf-8")
+        config = (root / "tv_guard" / "config.yaml").read_text(
+            encoding="utf-8")
+        self.assertIn('tv_host: ""', config)
+        self.assertIn("tv_host: str", config)
+        self.assertIn('"tv_host": ""', server)
+        self.assertIn("schedule_auto_click", server)
+        self.assertIn("ssap.send_center_click", server)
+        self.assertIn('action in ("ssap_pair", "ssap_test_click")', server)
+        self.assertIn("if not ingress:", server)
+        # Client-key stored in state only; status exposes paired bool.
+        self.assertIn('"paired": ENGINE.ssap_paired()', server)
+        self.assertNotIn('"client_key":', server)
+        self.assertIn('id="ssap-card"', ui)
+        self.assertIn('id="btn-ssap-pair"', ui)
+        self.assertIn('action("ssap_pair")', ui)
+        self.assertIn('action("ssap_test_click")', ui)
+        self.assertIn("data.auto_click", ui)
+        self.assertIn("Nhập PIN bằng phím số trên remote", ui)
+        # Auto-click only while locked with browser in foreground.
+        self.assertIn("foreground != guard.LOCK_BROWSER_APP", server)
+        self.assertIn("still_locked", server)
+
+
+class TestUiRedesign030(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.ui = (Path(__file__).resolve().parents[1] / "app" / "ui.html") \
+            .read_text(encoding="utf-8")
+
+    def test_equal_grid_system(self):
+        self.assertIn(".action-grid { display:grid;", self.ui)
+        self.assertIn("grid-template-columns:repeat(auto-fit, "
+                      "minmax(190px, 1fr))", self.ui)
+        self.assertIn("#bonus-buttons { display:contents; }", self.ui)
+        self.assertIn("height:var(--btn-h)", self.ui)
+        self.assertIn(".stat-grid { display:grid; "
+                      "grid-template-columns:repeat(3, 1fr);", self.ui)
+        self.assertIn(".form-grid { display:grid; "
+                      "grid-template-columns:1fr 1fr;", self.ui)
+        self.assertIn('class="group-label">Thưởng thêm giờ', self.ui)
+        self.assertIn('class="group-label">Điều khiển', self.ui)
+        self.assertIn('class="group-label">Đặt lại', self.ui)
+        # No emoji button labels (uneven rendering on TV).
+        for emoji in ("🔓", "➕", "↩", "🧹", "👔", "🔒", "💾"):
+            self.assertNotIn(emoji, self.ui)
+
+    def test_muted_group_colours_and_focus(self):
+        for var in ("--bonus:#2f5da3", "--unlock:#1e7a46",
+                    "--reset:#a85f14", "--parent:#6547b8",
+                    "--danger:#b0332b", "--guard:#3c4652"):
+            self.assertIn(var, self.ui)
+        self.assertIn("box-shadow:0 0 0 3px var(--focus)", self.ui)
+        self.assertIn('button[aria-disabled="true"] { opacity:.48;',
+                      self.ui)
+
+class TestDisableWhileLocked(unittest.TestCase):
+    """Tắt Guard while locked must return to the pre-lock app and
+    unmute, exactly like Unlock; otherwise never navigate."""
+
+    def test_disable_while_lock_page_showing_returns(self):
+        self.assertTrue(guard.should_return_on_disable(
+            True, False, False, "com.webos.app.browser"))
+
+    def test_no_navigation_when_not_locked_or_elsewhere(self):
+        # Not locked: disabling changes nothing on screen.
+        self.assertFalse(guard.should_return_on_disable(
+            False, False, False, "youtube.leanback.v4"))
+        # Locked but foreground escaped the lock page: no yank.
+        self.assertFalse(guard.should_return_on_disable(
+            True, False, False, "youtube.leanback.v4"))
+        # Still locked afterwards / re-enabling: no return.
+        self.assertFalse(guard.should_return_on_disable(
+            True, True, False, "com.webos.app.browser"))
+        self.assertFalse(guard.should_return_on_disable(
+            True, False, True, "com.webos.app.browser"))
+
+    def test_server_wiring(self):
+        server = (Path(__file__).resolve().parents[1] / "app"
+                  / "server.py").read_text(encoding="utf-8")
+        self.assertIn('action == "set_enabled" and '
+                      'guard.should_return_on_disable(', server)
+        self.assertIn("ENGINE.return_to_last_app(return_state)", server)
+
