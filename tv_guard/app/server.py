@@ -466,6 +466,8 @@ class Handler(BaseHTTPRequestHandler):
                 guard.add_bonus(st, minutes, s, now.date())
             elif action == "reset_bonus":
                 guard.reset_bonus(st)
+            elif action == "reset_day":
+                guard.reset_day(st)
             elif action == "parent2h":
                 guard.start_parent_mode(st, now.timestamp(), 2.0)
             elif action == "parent_off":
@@ -512,7 +514,7 @@ class Handler(BaseHTTPRequestHandler):
             # Bonus/parent/manual unlock that actually lifts a lock sends
             # the TV back to what was playing (and unmutes). Bonus while
             # not locked must not yank the screen away from anyone.
-            if action in ("bonus", "bonus15", "parent2h", "unlock") \
+            if action in ("bonus", "bonus15", "parent2h", "unlock", "reset_day") \
                     and was_locked and not st.get("locked"):
                 return_state = dict(st)
             STORE.save()

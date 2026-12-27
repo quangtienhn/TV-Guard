@@ -438,7 +438,7 @@ class TestRemotePinEntry(unittest.TestCase):
 
     def test_on_screen_pad_hidden_on_lock_screen(self):
         self.assertIn("body.locked #pin-pad, body.locked #pin-clear", self.ui)
-        self.assertIn("Bấm số trên remote, nhấn OK để mở", self.ui)
+        self.assertIn("Bấm phím bất kỳ trên remote để nhập PIN", self.ui)
         # Fallback reveal button exists but pad stays hidden by default.
         self.assertIn('id="btn-show-pad"', self.ui)
         self.assertIn("body.locked.show-pad #pin-pad { display:grid; }", self.ui)
@@ -450,7 +450,7 @@ class TestRemotePinEntry(unittest.TestCase):
     def test_bonus_return_wiring_in_server(self):
         self.assertIn("def return_to_last_app", self.server)
         self.assertIn('"is_volume_muted": False', self.server)
-        self.assertIn('action in ("bonus", "bonus15", "parent2h", "unlock")',
+        self.assertIn('action in ("bonus", "bonus15", "parent2h", "unlock", "reset_day")',
                       self.server)
         self.assertIn("was_locked and not st.get(\"locked\")", self.server)
 
@@ -818,3 +818,49 @@ class TestResetBonusAndUi017(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestResetDayAndAnyKeyPin(unittest.TestCase):
+    def test_reset_day_unlocks_quota_and_session(self):
+        for reason in ("quota", "session"):
+            s, st = fresh()
+            st.update(used_seconds=3600, session_used_seconds=1800,
+                      bonus_minutes=15, locked=True, lock_reason=reason)
+            self.assertTrue(guard.reset_day(st))
+            self.assertEqual((st["used_seconds"], st["session_used_seconds"],
+                              st["bonus_minutes"]), (0.0, 0.0, 0))
+            self.assertFalse(st["locked"])
+
+    def test_reset_day_keeps_manual_and_sleep_lock(self):
+        for reason in ("manual", "sleep"):
+            s, st = fresh()
+            st.update(used_seconds=600, bonus_minutes=10,
+                      locked=True, lock_reason=reason)
+            self.assertFalse(guard.reset_day(st))
+            self.assertEqual(st["used_seconds"], 0.0)
+            self.assertTrue(st["locked"])
+            self.assertEqual(st["lock_reason"], reason)
+
+    def test_any_key_reveals_pin_pad(self):
+        ui = (Path(__file__).resolve().parents[1] / "app" / "ui.html") \
+            .read_text(encoding="utf-8")
+        self.assertIn("Bấm phím bất kỳ trên remote để nhập PIN", ui)
+        self.assertIn("function revealPinPad()", ui)
+        # Any keydown on the lock screen with the pad hidden reveals it;
+        # a digit counts as the first PIN digit, other keys are
+        # swallowed so OK cannot submit an empty PIN / burn an attempt.
+        self.assertIn("padHidden", ui)
+        self.assertIn("revealPinPad();", ui)
+        self.assertIn("if (firstDigit !== null) pressDigit(firstDigit);", ui)
+        # Initial focus sits on the reveal button so OK alone opens it.
+        self.assertIn('$("btn-show-pad").focus()', ui)
+
+    def test_ui_unlock_colour_focus_pulse_reset_day(self):
+        ui = (Path(__file__).resolve().parents[1] / "app" / "ui.html") \
+            .read_text(encoding="utf-8")
+        self.assertIn("button.unlock { background:#1b7a43", ui)
+        self.assertIn('class="unlock hidden"', ui)
+        self.assertIn("@keyframes focus-pulse", ui)
+        self.assertIn("prefers-reduced-motion", ui)
+        self.assertIn("btn-reset-day", ui)
+        self.assertIn('action("reset_day")', ui)

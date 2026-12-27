@@ -13,7 +13,7 @@ import time
 from datetime import date, datetime, timedelta
 from xml.sax.saxutils import escape as xml_escape
 
-VERSION = "0.1.7"
+VERSION = "0.1.8"
 
 DEFAULT_SETTINGS = {
     "enabled": True,
@@ -449,6 +449,26 @@ def reset_bonus(state: dict) -> None:
     state["bonus_minutes"] = 0
     state["warned_10"] = False
     state["warned_2"] = False
+
+
+def reset_day(state: dict) -> bool:
+    """Reset today's counters (daily + session + bonus) to zero.
+
+    A quota/session lock lifts (returns True so the caller can send the
+    TV back to the last app and unmute); a manual or sleep lock stays —
+    resetting counters must not override a direct parent order or
+    bedtime."""
+    state["used_seconds"] = 0.0
+    state["session_used_seconds"] = 0.0
+    state["session_last_counted_epoch"] = 0.0
+    state["bonus_minutes"] = 0
+    state["warned_10"] = False
+    state["warned_2"] = False
+    if state.get("locked") and state.get("lock_reason") in ("quota", "session"):
+        state["locked"] = False
+        state["lock_reason"] = ""
+        return True
+    return False
 
 
 def start_parent_mode(state: dict, now_epoch: float, hours: float = 2.0) -> None:

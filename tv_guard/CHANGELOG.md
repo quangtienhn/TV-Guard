@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.1.8
+
+- **Bấm phím bất kỳ trên remote để nhập PIN**: màn hình khóa hiện hướng
+  dẫn "Bấm phím bất kỳ trên remote để nhập PIN", focus ban đầu nằm ở nút
+  "Hiện bàn phím" nên riêng phím OK cũng mở được bàn phím số; bất kỳ
+  phím nào tới được trang (mũi tên, OK, số, Back...) đều hiện bàn phím +
+  focus ô PIN ngay, không cần di chuột. Phím số đầu tiên tính luôn là
+  số đầu của PIN; phím kích hoạt khác không đốt lượt PIN. Sau đó phím
+  số nhập PIN, OK gửi, Back xóa như cũ. (Trình duyệt webOS không cấp
+  phím số cho trang trước thao tác chuột — mũi tên/OK điều hướng focus
+  thì tới được, nên dùng chính chúng để mở bàn phím.)
+- **Nút Mở khóa màu xanh lá đậm**, khác hẳn hàng nút thưởng xanh dương.
+- **Focus nút nhấp nháy chậm** (đổi độ sáng + quầng vàng ~1.2s) khi di
+  chuyển bằng remote, tôn trọng `prefers-reduced-motion`.
+- **Đặt lại bộ đếm hôm nay**: phút ngày + phút phiên + giờ thưởng về 0,
+  có xác nhận; khóa hết giờ/phiên thì mở khóa + quay lại app + tắt
+  mute, khóa thủ công/giờ ngủ chỉ reset số, không tự mở.
+
 ## 0.1.7
 
 - **PIN trên TV, thử hướng mạnh hơn**: ô nhập PIN nay là ô hiển thị thật
