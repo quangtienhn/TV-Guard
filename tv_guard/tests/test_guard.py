@@ -369,3 +369,86 @@ class TestResolveHostPort(unittest.TestCase):
             0, {"data": {"network": {"8765/tcp": None}}}), (8765, "fallback"))
         self.assertEqual(guard.resolve_host_port(0, {"data": {}}),
                          (8765, "fallback"))
+
+
+class TestReturnToLastApp(unittest.TestCase):
+    def test_last_app_tracked_and_browser_does_not_overwrite(self):
+        s, st = fresh()
+        guard.tick(s, st, at(28, 10), "playing", "youtube.leanback.v4",
+                   "YouTube AdFree", 5)
+        self.assertEqual(st["last_app"], "youtube.leanback.v4")
+        # Lock page (browser) must not replace the return target.
+        guard.tick(s, st, at(28, 10, 1), "playing",
+                   "com.webos.app.browser", "", 5)
+        self.assertEqual(st["last_app"], "youtube.leanback.v4")
+        self.assertEqual(guard.return_target(st),
+                         ("app", "youtube.leanback.v4"))
+
+    def test_hdmi_source_is_return_target(self):
+        s, st = fresh()
+        guard.tick(s, st, at(28, 10), "playing", "com.webos.app.hdmi2",
+                   "HDMI 2", 5)
+        self.assertEqual(guard.return_target(st), ("source", "HDMI 2"))
+
+    def test_no_last_app_returns_none(self):
+        _, st = fresh()
+        self.assertIsNone(guard.return_target(st))
+        st["last_app"] = "com.webos.app.browser"
+        self.assertIsNone(guard.return_target(st))
+
+    def test_bonus_unlocks_quota_lock_for_return(self):
+        # Server returns to last app only when bonus lifts an actual lock.
+        s, st = fresh()
+        st["used_seconds"] = 60 * 60
+        guard.tick(s, st, at(28, 10), "playing", "youtube.leanback.v4", "", 5)
+        self.assertTrue(st["locked"])
+        guard.add_bonus(st, 15)
+        self.assertFalse(st["locked"])
+        self.assertEqual(guard.return_target(st),
+                         ("app", "youtube.leanback.v4"))
+
+    def test_bonus_while_not_locked_just_adds_minutes(self):
+        s, st = fresh()
+        guard.add_bonus(st, 15)
+        self.assertFalse(st["locked"])
+        self.assertEqual(st["bonus_minutes"], 15)
+
+
+class TestRemotePinEntry(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.ui = (Path(__file__).resolve().parents[1] / "app" / "ui.html").read_text(
+            encoding="utf-8")
+        root = Path(__file__).resolve().parents[2]
+        cls.config = (root / "tv_guard" / "config.yaml").read_text(encoding="utf-8")
+        cls.server = (root / "tv_guard" / "app" / "server.py").read_text(
+            encoding="utf-8")
+
+    def test_digit_keys_all_forms(self):
+        self.assertIn("/^[0-9]$/.test(ev.key", self.ui)
+        self.assertIn("code >= 48 && code <= 57", self.ui)
+        self.assertIn("code >= 96 && code <= 105", self.ui)
+        self.assertIn("ev.keyCode || ev.which", self.ui)
+
+    def test_ok_submits_and_back_erases(self):
+        self.assertIn('ev.key === "Enter" || code === 13', self.ui)
+        self.assertIn("code === 461", self.ui)  # webOS remote Back
+        self.assertIn("code === 8", self.ui)    # Backspace
+        self.assertIn("backspacePin()", self.ui)
+
+    def test_on_screen_pad_hidden_on_lock_screen(self):
+        self.assertIn("body.locked #pin-pad, body.locked #pin-clear", self.ui)
+        self.assertIn("Bấm số trên remote, nhấn OK để mở", self.ui)
+        # Fallback reveal button exists but pad stays hidden by default.
+        self.assertIn('id="btn-show-pad"', self.ui)
+        self.assertIn("body.locked.show-pad #pin-pad { display:grid; }", self.ui)
+
+    def test_launch_mode_default_is_launcher_open(self):
+        self.assertIn("launch_mode: launcher_open", self.config)
+        self.assertIn('"launch_mode": "launcher_open"', self.server)
+
+    def test_bonus_return_wiring_in_server(self):
+        self.assertIn("def return_to_last_app", self.server)
+        self.assertIn('"is_volume_muted": False', self.server)
+        self.assertIn('action in ("bonus15", "parent2h", "unlock")', self.server)
+        self.assertIn("was_locked and not st.get(\"locked\")", self.server)

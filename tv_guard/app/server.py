@@ -27,7 +27,7 @@ DEFAULT_OPTIONS = {
     "tv_entity": "media_player.lg_webos_tv_65qned80sra_playing",
     "ha_lan_host": "",
     "api_secret": "",
-    "launch_mode": "launcher_launch",
+    "launch_mode": "launcher_open",
     "tv_port": 0,
 }
 
@@ -163,6 +163,21 @@ class Engine:
                           {"id": "com.webos.app.browser", "target": url})
         self.ha.call_service("media_player", "volume_mute", {
             "entity_id": self.options["tv_entity"], "is_volume_muted": True})
+
+    def return_to_last_app(self, state: dict):
+        """Bonus/parent/unlock while locked: unmute and go back to the
+        app/source watched before the lock page took over."""
+        self.ha.call_service("media_player", "volume_mute", {
+            "entity_id": self.options["tv_entity"], "is_volume_muted": False})
+        target = guard.return_target(state)
+        if not target:
+            return
+        kind, value = target
+        if kind == "source":
+            self.ha.call_service("media_player", "select_source", {
+                "entity_id": self.options["tv_entity"], "source": value})
+        else:
+            self._webostv("system.launcher/launch", {"id": value})
 
     # -- main loop --------------------------------------------------------
     def run(self):
@@ -372,8 +387,10 @@ class Handler(BaseHTTPRequestHandler):
         if not (is_authed(self) or has_api_secret(self)):
             return self._json(401, {"ok": False, "error": "unauthorized"})
         now = datetime.now(TZ)
+        return_state = None
         with STORE.lock:
             s, st = STORE.settings, STORE.state
+            was_locked = bool(st.get("locked"))
             if action == "bonus15":
                 guard.add_bonus(st, 15)
             elif action == "parent2h":
@@ -416,9 +433,17 @@ class Handler(BaseHTTPRequestHandler):
                 guard.manual_unlock(st)
             else:
                 return self._json(400, {"ok": False, "error": "unknown action"})
+            # Bonus/parent/manual unlock that actually lifts a lock sends
+            # the TV back to what was playing (and unmutes). Bonus while
+            # not locked must not yank the screen away from anyone.
+            if action in ("bonus15", "parent2h", "unlock") \
+                    and was_locked and not st.get("locked"):
+                return_state = dict(st)
             STORE.save()
         if action == "lock":
             ENGINE.show_lock_page()
+        if return_state is not None:
+            ENGINE.return_to_last_app(return_state)
         self._json(200, {"ok": True, "status": status_payload(self)})
 
 

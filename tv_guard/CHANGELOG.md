@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.5
+
+- `launch_mode` mặc định đổi thành `launcher_open`: kiểm chứng trên TV thật,
+  `launcher_launch` chỉ đưa trình duyệt đã chạy nền lên trước mà không điều
+  hướng tới trang khóa; `launcher_open` hiện đúng màn hình PIN.
+- Nhập PIN bằng phím số trực tiếp trên remote rồi nhấn OK: nhận cả
+  `ev.key`, keyCode hàng số 48-57 và numpad 96-105; Backspace/phím Back
+  webOS (461) xóa số cuối. Bàn phím số trên màn hình khóa ẩn mặc định
+  (tránh lộ PIN khi bấm), còn nút nhỏ "Hiện bàn phím" dự phòng.
+- Thưởng +15 phút, chế độ bố mẹ và mở khóa thủ công khi đang khóa: tắt
+  mute và tự chuyển TV về app/cổng HDMI đang xem trước khi khóa. Thưởng
+  khi không khóa không giật màn hình. Nhập PIN đúng trên TV vẫn vào trang
+  cài đặt như cũ.
+
 ## 0.1.4
 
 - Icon/logo nhận diện cho add-on (`tv_guard/icon.png` 256×256,
