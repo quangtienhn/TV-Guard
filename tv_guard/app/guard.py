@@ -13,12 +13,23 @@ import time
 from datetime import date, datetime, timedelta
 from xml.sax.saxutils import escape as xml_escape
 
-VERSION = "0.1.5"
+VERSION = "0.1.6"
 
 DEFAULT_SETTINGS = {
     "enabled": True,
     "weekday_limit_minutes": 60,
     "weekend_limit_minutes": 120,
+    # Per-session (one continuous viewing) limit; 0 = disabled, so
+    # existing installs keep the old daily-only behaviour until set.
+    "session_limit_weekday": 0,
+    "session_limit_weekend": 0,
+    # Minutes with no counted app in the foreground before a viewing
+    # session is considered over and the next one starts fresh. Short
+    # breaks (app switch, ads, settings) keep the session running;
+    # turning the TV off and straight back on does NOT reset it.
+    "session_gap_minutes": 5,
+    # Bonus amounts offered as buttons in the panel / TV page.
+    "bonus_options": [10, 15, 20, 30, 45],
     "sleep_start": "21:00",
     "sleep_end": "07:00",
     "sleep_enabled": True,
@@ -37,6 +48,7 @@ LOCK_MESSAGES = {
     "quota": "Đã hết giờ xem TV hôm nay rồi con!",
     "sleep": "Đến giờ đi ngủ rồi con!",
     "manual": "Bố mẹ đã khóa TV rồi con!",
+    "session": "Hết giờ xem lần này rồi con, nghỉ một lúc nhé!",
 }
 
 TV_OFF_STATES = {"off", "unavailable", "unknown", "standby", ""}
@@ -80,6 +92,10 @@ def default_state(today: date) -> dict:
     return {
         "date": today.isoformat(),
         "used_seconds": 0.0,
+        "session_used_seconds": 0.0,
+        # Epoch of the last counted tick; the session resets once no
+        # counted app has been in the foreground for session_gap_minutes.
+        "session_last_counted_epoch": 0.0,
         "bonus_minutes": 0,
         "parent_until": 0.0,  # epoch seconds
         "locked": False,
@@ -111,6 +127,110 @@ def limit_minutes(settings: dict, day: date) -> int:
 def remaining_minutes(settings: dict, state: dict, day: date) -> float:
     total = limit_minutes(settings, day) + int(state.get("bonus_minutes", 0))
     return total - float(state.get("used_seconds", 0.0)) / 60.0
+
+
+def session_limit_minutes(settings: dict, day: date) -> int:
+    """Per-session limit for the day; 0 means the session limit is off."""
+    key = "session_limit_weekend" if is_weekend(day) else "session_limit_weekday"
+    try:
+        return max(0, int(settings.get(key, 0) or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def session_remaining_minutes(settings: dict, state: dict, day: date):
+    """Minutes left in this session, or None when the limit is disabled.
+    Bonus minutes extend the session limit as well as the daily limit."""
+    limit = session_limit_minutes(settings, day)
+    if limit <= 0:
+        return None
+    total = limit + int(state.get("bonus_minutes", 0))
+    return total - float(state.get("session_used_seconds", 0.0)) / 60.0
+
+
+def effective_remaining_minutes(settings: dict, state: dict, day: date) -> float:
+    """The binding remaining time: the smaller of daily and session."""
+    daily = remaining_minutes(settings, state, day)
+    session = session_remaining_minutes(settings, state, day)
+    return daily if session is None else min(daily, session)
+
+
+def parse_bonus_options(value) -> list:
+    """Validate/normalise bonus options from a list or a string like
+    "10, 15, 20". Raises ValueError with a user-facing message."""
+    if isinstance(value, str):
+        parts = [p for p in value.replace(";", ",").replace(" ", ",").split(",") if p]
+    elif isinstance(value, (list, tuple)):
+        parts = list(value)
+    else:
+        raise ValueError("Mức thưởng phải là danh sách số, vd 10, 15, 20, 30, 45.")
+    options = []
+    for part in parts:
+        try:
+            minutes = int(part)
+        except (TypeError, ValueError):
+            raise ValueError(f"Mức thưởng không hợp lệ: {part!r}. Chỉ nhập số phút nguyên.")
+        if isinstance(part, float) and part != minutes:
+            raise ValueError(f"Mức thưởng không hợp lệ: {part!r}. Chỉ nhập số phút nguyên.")
+        if not 1 <= minutes <= 240:
+            raise ValueError("Mỗi mức thưởng phải từ 1 đến 240 phút.")
+        if minutes not in options:
+            options.append(minutes)
+    if not options:
+        raise ValueError("Cần ít nhất một mức thưởng, vd 10, 15, 20, 30, 45.")
+    if len(options) > 8:
+        raise ValueError("Tối đa 8 mức thưởng.")
+    return sorted(options)
+
+
+def validate_settings_patch(incoming: dict) -> dict:
+    """Clean an update_settings payload. Only known keys, ranges checked;
+    raises ValueError (nothing is saved) on any invalid value."""
+    if not isinstance(incoming, dict):
+        raise ValueError("Cài đặt không hợp lệ.")
+    cleaned = {}
+    int_ranges = {
+        "weekday_limit_minutes": (0, 1440),
+        "weekend_limit_minutes": (0, 1440),
+        "session_limit_weekday": (0, 1440),
+        "session_limit_weekend": (0, 1440),
+        "session_gap_minutes": (1, 60),
+    }
+    for key, (lo, hi) in int_ranges.items():
+        if key in incoming:
+            try:
+                value = int(incoming[key])
+            except (TypeError, ValueError):
+                raise ValueError(f"{key} phải là số nguyên.")
+            if isinstance(incoming[key], bool) or not lo <= value <= hi:
+                raise ValueError(f"{key} phải từ {lo} đến {hi}.")
+            cleaned[key] = value
+    for key in ("enabled", "sleep_enabled"):
+        if key in incoming:
+            cleaned[key] = bool(incoming[key])
+    for key in ("sleep_start", "sleep_end"):
+        if key in incoming:
+            value = str(incoming[key] or "")
+            try:
+                hh, mm = value.split(":")
+                ok = 0 <= int(hh) <= 23 and 0 <= int(mm) <= 59
+            except ValueError:
+                ok = False
+            if not ok:
+                raise ValueError(f"{key} phải dạng HH:MM.")
+            cleaned[key] = f"{int(hh):02d}:{int(mm):02d}"
+    for key in ("excluded_apps", "excluded_sources"):
+        if key in incoming:
+            value = incoming[key]
+            if not isinstance(value, list) or not all(
+                    isinstance(v, str) for v in value):
+                raise ValueError(f"{key} phải là danh sách chuỗi.")
+            cleaned[key] = [v.strip() for v in value if v.strip()]
+    if "lock_message" in incoming:
+        cleaned["lock_message"] = str(incoming["lock_message"] or "")[:200]
+    if "bonus_options" in incoming:
+        cleaned["bonus_options"] = parse_bonus_options(incoming["bonus_options"])
+    return cleaned
 
 
 def _parse_hhmm(value: str) -> int:
@@ -149,10 +269,12 @@ def rollover(state: dict, today: date) -> bool:
         return False
     state["date"] = today.isoformat()
     state["used_seconds"] = 0.0
+    state["session_used_seconds"] = 0.0
+    state["session_last_counted_epoch"] = 0.0
     state["bonus_minutes"] = 0
     state["warned_10"] = False
     state["warned_2"] = False
-    if state.get("lock_reason") == "quota":
+    if state.get("lock_reason") in ("quota", "session"):
         state["locked"] = False
         state["lock_reason"] = ""
     return True
@@ -167,6 +289,9 @@ def tick(settings: dict, state: dict, now: datetime, tv_state: str,
     """
     actions = []
     rollover(state, now.date())
+    # Migration: state files from before v0.1.6 lack the session fields.
+    state.setdefault("session_used_seconds", 0.0)
+    state.setdefault("session_last_counted_epoch", 0.0)
     state["current_app"] = app_id or ""
     state["current_source"] = source or ""
     now_epoch = now.timestamp()
@@ -183,13 +308,36 @@ def tick(settings: dict, state: dict, now: datetime, tv_state: str,
             actions.append("unlock")
         return actions
 
+    # Session break: no counted app in the foreground for at least
+    # session_gap_minutes (TV off, excluded app, lock page...) ends the
+    # session; the next viewing starts with a full session allowance
+    # while the daily total keeps accumulating. A quick TV off/on or a
+    # short app switch is under the gap and does NOT reset the session.
+    try:
+        gap_seconds = max(1, int(settings.get("session_gap_minutes", 5) or 5)) * 60
+    except (TypeError, ValueError):
+        gap_seconds = 5 * 60
+    last_counted = float(state.get("session_last_counted_epoch", 0.0) or 0.0)
+    if last_counted and now_epoch - last_counted >= gap_seconds \
+            and float(state.get("session_used_seconds", 0.0)) > 0:
+        state["session_used_seconds"] = 0.0
+        state["warned_10"] = False
+        state["warned_2"] = False
+
     # Count even while locked: if the child escapes the lock page and keeps
     # watching, that time still burns quota (the lock page itself is the
-    # excluded browser, so sitting on it counts nothing).
+    # excluded browser, so sitting on it counts nothing). Session and
+    # daily counters run in parallel.
     if counted:
-        state["used_seconds"] = float(state.get("used_seconds", 0.0)) + max(0.0, elapsed_seconds)
+        elapsed = max(0.0, elapsed_seconds)
+        state["used_seconds"] = float(state.get("used_seconds", 0.0)) + elapsed
+        state["session_used_seconds"] = \
+            float(state.get("session_used_seconds", 0.0)) + elapsed
+        state["session_last_counted_epoch"] = now_epoch
 
-    remaining = remaining_minutes(settings, state, now.date())
+    daily_remaining = remaining_minutes(settings, state, now.date())
+    session_remaining = session_remaining_minutes(settings, state, now.date())
+    remaining = effective_remaining_minutes(settings, state, now.date())
     sleeping = bool(settings.get("sleep_enabled", True)) and in_sleep_window(
         now, settings["sleep_start"], settings["sleep_end"])
 
@@ -202,12 +350,14 @@ def tick(settings: dict, state: dict, now: datetime, tv_state: str,
             actions.append("warn2")
 
     was_locked = bool(state.get("locked"))
-    should_lock = sleeping or remaining <= 0
+    session_expired = session_remaining is not None and session_remaining <= 0
+    should_lock = sleeping or daily_remaining <= 0 or session_expired
     if should_lock and tv_on and not was_locked:
         state["locked"] = True
-        state["lock_reason"] = "sleep" if sleeping else "quota"
+        state["lock_reason"] = ("sleep" if sleeping else
+                                "quota" if daily_remaining <= 0 else "session")
         actions.append("lock")
-    elif was_locked and state.get("lock_reason") in ("sleep", "quota") \
+    elif was_locked and state.get("lock_reason") in ("sleep", "quota", "session") \
             and not should_lock:
         state["locked"] = False
         state["lock_reason"] = ""
@@ -215,7 +365,7 @@ def tick(settings: dict, state: dict, now: datetime, tv_state: str,
 
     # Watchdog: enforce EVERY lock state, not just quota/sleep. A manual
     # lock with quota remaining must still pull the child back.
-    # - quota/sleep: respect excluded apps/sources (parent-approved apps).
+    # - quota/session/sleep: respect excluded apps/sources (parent-approved apps).
     # - manual: a direct parent order, pull back from anything except the
     #   lock-page browser itself.
     if was_locked and state.get("locked") and tv_on:
@@ -228,13 +378,22 @@ def tick(settings: dict, state: dict, now: datetime, tv_state: str,
     return actions
 
 
-def add_bonus(state: dict, minutes: int) -> None:
+def add_bonus(state: dict, minutes: int, settings: dict | None = None,
+              day: date | None = None) -> None:
+    """Bonus minutes extend BOTH the daily and the session limit, so a
+    bonus lifts whichever of the two caused the lock. It only unlocks
+    when both limits have time left again (and never a manual/sleep
+    lock)."""
     state["bonus_minutes"] = int(state.get("bonus_minutes", 0)) + int(minutes)
     state["warned_10"] = False
     state["warned_2"] = False
-    if state.get("lock_reason") == "quota":
-        state["locked"] = False
-        state["lock_reason"] = ""
+    if state.get("lock_reason") in ("quota", "session"):
+        if settings is None or day is None:
+            state["locked"] = False
+            state["lock_reason"] = ""
+        elif effective_remaining_minutes(settings, state, day) > 0:
+            state["locked"] = False
+            state["lock_reason"] = ""
 
 
 def start_parent_mode(state: dict, now_epoch: float, hours: float = 2.0) -> None:

@@ -450,7 +450,8 @@ class TestRemotePinEntry(unittest.TestCase):
     def test_bonus_return_wiring_in_server(self):
         self.assertIn("def return_to_last_app", self.server)
         self.assertIn('"is_volume_muted": False', self.server)
-        self.assertIn('action in ("bonus15", "parent2h", "unlock")', self.server)
+        self.assertIn('action in ("bonus", "bonus15", "parent2h", "unlock")',
+                      self.server)
         self.assertIn("was_locked and not st.get(\"locked\")", self.server)
 
 
@@ -480,3 +481,198 @@ class TestSessionRevokedOnLock(unittest.TestCase):
         self.assertGreaterEqual(server.count("SESSIONS.revoke_all()"), 3)
         self.assertIn("def is_authed(handler: BaseHTTPRequestHandler, "
                       "touch: bool = False)", server)
+
+
+class TestSessionLimit(unittest.TestCase):
+    def session_settings(self):
+        s, st = fresh()  # Monday
+        s["weekday_limit_minutes"] = 120
+        s["session_limit_weekday"] = 30
+        s["session_limit_weekend"] = 45
+        s["session_gap_minutes"] = 5
+        return s, st
+
+    def test_session_limit_locks_with_session_reason(self):
+        s, st = self.session_settings()
+        actions = guard.tick(s, st, at(28, 10), "playing",
+                             "youtube.leanback.v4", "", 30 * 60)
+        self.assertIn("lock", actions)
+        self.assertEqual(st["lock_reason"], "session")
+        self.assertIn("lần này", guard.lock_message_text(s, "session"))
+        # Daily still has time; the session is the binding limit.
+        self.assertAlmostEqual(
+            guard.remaining_minutes(s, st, at(28, 10).date()), 90)
+        self.assertAlmostEqual(
+            guard.effective_remaining_minutes(s, st, at(28, 10).date()), 0)
+
+    def test_session_disabled_by_default(self):
+        s, st = fresh()
+        self.assertEqual(s["session_limit_weekday"], 0)
+        self.assertIsNone(guard.session_remaining_minutes(s, st, at(28, 10).date()))
+        guard.tick(s, st, at(28, 10), "playing", "netflix", "", 30 * 60)
+        self.assertFalse(st["locked"])  # daily 60 not reached
+
+    def test_weekend_session_limit(self):
+        s, _ = self.session_settings()
+        self.assertEqual(guard.session_limit_minutes(s, at(28, 10).date()), 30)
+        self.assertEqual(guard.session_limit_minutes(s, at(26, 10).date()), 45)
+        self.assertEqual(guard.session_limit_minutes(s, at(27, 10).date()), 45)
+
+    def test_break_resets_session_daily_accumulates(self):
+        s, st = self.session_settings()
+        # Session 1: 20 of 30 minutes, then TV off.
+        guard.tick(s, st, at(28, 10), "playing", "youtube.leanback.v4", "", 20 * 60)
+        guard.tick(s, st, at(28, 10, 1), "off", "", "", 0)
+        # Session 2 after a 9-minute break: full fresh 30 available,
+        # daily keeps accumulating (20 + 10 = 30 of 120).
+        guard.tick(s, st, at(28, 10, 10), "playing",
+                   "youtube.leanback.v4", "", 10 * 60)
+        self.assertEqual(st["session_used_seconds"], 10 * 60)
+        self.assertEqual(st["used_seconds"], 30 * 60)
+        self.assertFalse(st["locked"])
+
+    def test_short_break_keeps_session(self):
+        s, st = self.session_settings()
+        guard.tick(s, st, at(28, 10), "playing", "youtube.leanback.v4", "", 20 * 60)
+        # 3-minute break (app switch / ads): session continues.
+        guard.tick(s, st, at(28, 10, 2), "playing",
+                   "com.webos.app.browser", "", 0)
+        guard.tick(s, st, at(28, 10, 3), "playing",
+                   "youtube.leanback.v4", "", 60)
+        self.assertEqual(st["session_used_seconds"], 21 * 60)
+
+    def test_quick_tv_off_on_does_not_reset_session(self):
+        s, st = self.session_settings()
+        guard.tick(s, st, at(28, 10), "playing", "youtube.leanback.v4", "", 29 * 60)
+        guard.tick(s, st, at(28, 10, 1), "off", "", "", 0)
+        # Back on 2 minutes later: same session, locks at 30 total.
+        actions = guard.tick(s, st, at(28, 10, 2), "playing",
+                             "youtube.leanback.v4", "", 60)
+        self.assertIn("lock", actions)
+        self.assertEqual(st["lock_reason"], "session")
+
+    def test_session_lock_clears_after_real_break(self):
+        s, st = self.session_settings()
+        guard.tick(s, st, at(28, 10), "playing", "youtube.leanback.v4", "", 30 * 60)
+        self.assertTrue(st["locked"])
+        # Sitting on the lock page past the gap = a real break: session
+        # resets and the session lock lifts (daily still has time).
+        actions = guard.tick(s, st, at(28, 10, 6), "playing",
+                             "com.webos.app.browser", "", 0)
+        self.assertIn("unlock", actions)
+        self.assertEqual(st["session_used_seconds"], 0)
+        self.assertEqual(st["used_seconds"], 30 * 60)
+
+    def test_bonus_unlocks_session_lock(self):
+        s, st = self.session_settings()
+        guard.tick(s, st, at(28, 10), "playing", "youtube.leanback.v4", "", 30 * 60)
+        self.assertTrue(st["locked"])
+        guard.add_bonus(st, 10, s, at(28, 10).date())
+        self.assertFalse(st["locked"])
+        self.assertAlmostEqual(
+            guard.session_remaining_minutes(s, st, at(28, 10).date()), 10)
+
+    def test_bonus_must_cover_both_limits_to_unlock(self):
+        s, st = self.session_settings()
+        s["weekday_limit_minutes"] = 60
+        st["used_seconds"] = 75 * 60          # daily 15 over
+        st["session_used_seconds"] = 30 * 60  # session exactly full
+        guard.tick(s, st, at(28, 10), "playing", "netflix", "", 0)
+        self.assertEqual(st["lock_reason"], "quota")
+        guard.add_bonus(st, 10, s, at(28, 10).date())
+        self.assertTrue(st["locked"])  # daily still exhausted
+        guard.add_bonus(st, 10, s, at(28, 10).date())
+        self.assertFalse(st["locked"])  # both have time again
+
+    def test_warnings_follow_tighter_limit(self):
+        s, st = self.session_settings()
+        st["session_used_seconds"] = 20 * 60  # 10 left in session, 120 daily
+        st["session_last_counted_epoch"] = at(28, 10).timestamp()
+        actions = guard.tick(s, st, at(28, 10), "playing", "netflix", "", 0)
+        self.assertIn("warn10", actions)
+
+    def test_old_state_without_session_fields_migrates(self):
+        s, st = self.session_settings()
+        del st["session_used_seconds"], st["session_last_counted_epoch"]
+        st["used_seconds"] = 600
+        guard.tick(s, st, at(28, 10), "playing", "netflix", "", 60)
+        self.assertEqual(st["used_seconds"], 660)
+        self.assertEqual(st["session_used_seconds"], 60)
+
+
+class TestBonusOptions(unittest.TestCase):
+    def test_parse_string_and_list(self):
+        self.assertEqual(guard.parse_bonus_options("10, 15,20, 30,45"),
+                         [10, 15, 20, 30, 45])
+        self.assertEqual(guard.parse_bonus_options([45, 10, 10, 15]),
+                         [10, 15, 45])
+        self.assertEqual(guard.DEFAULT_SETTINGS["bonus_options"],
+                         [10, 15, 20, 30, 45])
+
+    def test_parse_rejects_garbage(self):
+        for bad in ("", "abc", "10, x", [0], [241], list(range(1, 10)), None, 15):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                guard.parse_bonus_options(bad)
+
+    def test_validate_settings_patch(self):
+        cleaned = guard.validate_settings_patch({
+            "session_limit_weekday": 30, "session_gap_minutes": 5,
+            "bonus_options": "5, 10", "unknown_key": 1})
+        self.assertEqual(cleaned["session_limit_weekday"], 30)
+        self.assertEqual(cleaned["bonus_options"], [5, 10])
+        self.assertNotIn("unknown_key", cleaned)
+        for bad in ({"bonus_options": "x"}, {"session_gap_minutes": 0},
+                    {"session_gap_minutes": 61},
+                    {"session_limit_weekday": -1},
+                    {"weekday_limit_minutes": "abc"},
+                    {"sleep_start": "25:00"}):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                guard.validate_settings_patch(bad)
+
+    def test_bonus_action_wiring_in_server_and_ui(self):
+        root = Path(__file__).resolve().parents[2]
+        server = (root / "tv_guard" / "app" / "server.py").read_text(
+            encoding="utf-8")
+        ui = (root / "tv_guard" / "app" / "ui.html").read_text(encoding="utf-8")
+        self.assertIn('action in ("bonus", "bonus15")', server)
+        self.assertIn("minutes not in options", server)
+        self.assertIn("validate_settings_patch", server)
+        self.assertIn('id="bonus-buttons"', ui)
+        self.assertIn('action("bonus", {minutes})', ui)
+        self.assertIn('id="set-bonus-options"', ui)
+        self.assertIn('bonus_options: $("set-bonus-options").value', ui)
+
+
+class TestPinCaptureFocus(unittest.TestCase):
+    """Regression: on the real TV, remote digits did nothing until the
+    user pointer-clicked "Hiện bàn phím" — the page held no focus the
+    webOS browser would deliver keys to. The lock screen must focus the
+    invisible PIN capture input as soon as it appears."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.ui = (Path(__file__).resolve().parents[1] / "app" / "ui.html").read_text(
+            encoding="utf-8")
+
+    def test_capture_input_exists_and_is_focusable(self):
+        self.assertIn('id="pin-capture"', self.ui)
+        self.assertIn("#pin-capture { position:absolute; opacity:0;", self.ui)
+        # display:none would make it unfocusable; it must not be hidden so.
+        self.assertNotIn("#pin-capture { display:none", self.ui)
+
+    def test_capture_focused_when_pin_screen_appears(self):
+        self.assertIn("function focusPinCapture()", self.ui)
+        self.assertIn("if (pinVisibleNow && (!wasPinVisible", self.ui)
+        self.assertIn("focusPinCapture();", self.ui)
+
+    def test_keydown_capture_phase_and_capture_input_context(self):
+        self.assertIn("}, true);  // capture phase", self.ui)
+        self.assertIn('document.activeElement.id === "pin-capture"', self.ui)
+        self.assertIn('$("pin-capture").addEventListener("input"', self.ui)
+
+    def test_session_status_line_and_settings_fields(self):
+        self.assertIn("Phiên này: ${data.session_used_minutes}", self.ui)
+        self.assertIn('id="set-session-weekday"', self.ui)
+        self.assertIn('id="set-session-weekend"', self.ui)
+        self.assertIn('id="set-session-gap"', self.ui)
+        self.assertIn("hết giờ phiên này", self.ui)

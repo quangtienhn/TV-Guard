@@ -154,7 +154,10 @@ class Engine:
         url = self.lock_url()
         if not url:
             print("[tv_guard] ha_lan_host empty: cannot launch lock page", flush=True)
-            self.toast("Đã hết giờ xem TV hôm nay rồi con!")
+            with self.store.lock:
+                message = guard.lock_message_text(
+                    self.store.settings, self.store.state.get("lock_reason", ""))
+            self.toast(message)
             return
         if self.options.get("launch_mode") == "launcher_open":
             self._webostv("system.launcher/open", {"target": url})
@@ -223,8 +226,14 @@ class Engine:
         with self.store.lock:
             s, st = self.store.settings, self.store.state
             used = round(float(st["used_seconds"]) / 60.0, 1)
-            remaining = round(guard.remaining_minutes(s, st, now.date()), 1)
-            snapshot = json.dumps([used, remaining, st["current_app"],
+            remaining = round(
+                guard.effective_remaining_minutes(s, st, now.date()), 1)
+            session_used = round(
+                float(st.get("session_used_seconds", 0.0)) / 60.0, 1)
+            session_remaining = guard.session_remaining_minutes(
+                s, st, now.date())
+            snapshot = json.dumps([used, remaining, session_used,
+                                   session_remaining, st["current_app"],
                                    st["locked"],
                                    guard.parent_active(st, now.timestamp()),
                                    s["enabled"]])
@@ -239,6 +248,17 @@ class Engine:
         self.ha.set_state("sensor.tv_guard_remaining_minutes", str(remaining),
                           {"friendly_name": "TV Guard còn lại",
                            "unit_of_measurement": "min", "icon": "mdi:timer-outline"})
+        self.ha.set_state("sensor.tv_guard_session_used_minutes",
+                          str(session_used),
+                          {"friendly_name": "TV Guard đã xem phiên này",
+                           "unit_of_measurement": "min",
+                           "icon": "mdi:timer-play-outline"})
+        self.ha.set_state(
+            "sensor.tv_guard_session_remaining_minutes",
+            "off" if session_remaining is None
+            else str(round(session_remaining, 1)),
+            {"friendly_name": "TV Guard còn lại phiên này",
+             "unit_of_measurement": "min", "icon": "mdi:timer-outline"})
         self.ha.set_state("sensor.tv_guard_current_app", app or "off",
                           {"friendly_name": "TV Guard app đang xem",
                            "icon": "mdi:apps"})
@@ -301,9 +321,23 @@ def status_payload(handler: BaseHTTPRequestHandler) -> dict:
             "parent_mode": guard.parent_active(st, now.timestamp()),
             "used_minutes": round(float(st["used_seconds"]) / 60.0, 1),
             "remaining_minutes": round(
+                guard.effective_remaining_minutes(s, st, now.date()), 1),
+            "daily_remaining_minutes": round(
                 guard.remaining_minutes(s, st, now.date()), 1),
             "limit_minutes": guard.limit_minutes(s, now.date())
             + int(st["bonus_minutes"]),
+            "session_used_minutes": round(
+                float(st.get("session_used_seconds", 0.0)) / 60.0, 1),
+            "session_limit_minutes": (
+                guard.session_limit_minutes(s, now.date())
+                + int(st["bonus_minutes"])
+                if guard.session_limit_minutes(s, now.date()) > 0 else 0),
+            "session_remaining_minutes": (
+                None if guard.session_remaining_minutes(s, st, now.date())
+                is None else round(
+                    guard.session_remaining_minutes(s, st, now.date()), 1)),
+            "bonus_options": s.get("bonus_options",
+                                   guard.DEFAULT_SETTINGS["bonus_options"]),
             "current_app": st["current_app"],
             "current_source": st["current_source"],
             "pin_set": bool(st["pin"]),
@@ -399,8 +433,25 @@ class Handler(BaseHTTPRequestHandler):
         with STORE.lock:
             s, st = STORE.settings, STORE.state
             was_locked = bool(st.get("locked"))
-            if action == "bonus15":
-                guard.add_bonus(st, 15)
+            if action in ("bonus", "bonus15"):
+                if action == "bonus15":
+                    minutes = 15  # legacy scripts/dashboard cards
+                else:
+                    try:
+                        minutes = int(body.get("minutes"))
+                    except (TypeError, ValueError):
+                        return self._json(400, {
+                            "ok": False,
+                            "error": "Thưởng cần số phút hợp lệ."})
+                    options = guard.parse_bonus_options(
+                        s.get("bonus_options",
+                              guard.DEFAULT_SETTINGS["bonus_options"]))
+                    if minutes not in options:
+                        return self._json(400, {
+                            "ok": False,
+                            "error": "Mức thưởng không nằm trong cài đặt "
+                                     f"({', '.join(map(str, options))} phút)."})
+                guard.add_bonus(st, minutes, s, now.date())
             elif action == "parent2h":
                 guard.start_parent_mode(st, now.timestamp(), 2.0)
             elif action == "parent_off":
@@ -414,11 +465,12 @@ class Handler(BaseHTTPRequestHandler):
                 if not s["enabled"]:
                     guard.manual_unlock(st)
             elif action == "update_settings":
-                incoming = body.get("settings", {})
-                for key in guard.DEFAULT_SETTINGS:
-                    if key in incoming:
-                        s[key] = incoming[key]
-                s["lock_message"] = str(s.get("lock_message") or "")[:200]
+                try:
+                    cleaned = guard.validate_settings_patch(
+                        body.get("settings", {}))
+                except ValueError as exc:
+                    return self._json(400, {"ok": False, "error": str(exc)})
+                s.update(cleaned)
             elif action == "set_pin":
                 new_pin = str(body.get("new_pin", ""))
                 if not (new_pin.isdigit() and 4 <= len(new_pin) <= 8):
@@ -437,6 +489,8 @@ class Handler(BaseHTTPRequestHandler):
                 st["pin_locked_until"] = 0.0
             elif action == "reset_usage":
                 st["used_seconds"] = 0.0
+                st["session_used_seconds"] = 0.0
+                st["session_last_counted_epoch"] = 0.0
                 st["bonus_minutes"] = 0
                 guard.manual_unlock(st)
             else:
@@ -444,7 +498,7 @@ class Handler(BaseHTTPRequestHandler):
             # Bonus/parent/manual unlock that actually lifts a lock sends
             # the TV back to what was playing (and unmutes). Bonus while
             # not locked must not yank the screen away from anyone.
-            if action in ("bonus15", "parent2h", "unlock") \
+            if action in ("bonus", "bonus15", "parent2h", "unlock") \
                     and was_locked and not st.get("locked"):
                 return_state = dict(st)
             STORE.save()

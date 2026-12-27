@@ -81,6 +81,13 @@
   body.locked #pin-pad, body.locked #pin-clear, body.locked #pin-submit {
     display:none; }
   body.locked.show-pad #pin-pad { display:grid; }
+  /* Invisible PIN capture input: the webOS browser only delivers remote
+     digit keys to the page once web content holds focus. Focusing this
+     input as soon as the lock screen shows makes digits + OK work
+     immediately, with no pointer click on "Hiện bàn phím" first. */
+  #pin-capture { position:absolute; opacity:0; width:1px; height:1px;
+                 padding:0; margin:0; border:none; }
+  #bonus-buttons button { margin-right:2px; }
   body.locked.show-pad #pin-clear, body.locked.show-pad #pin-submit {
     display:inline-block; }
 </style>
@@ -98,6 +105,8 @@
   <section id="pin-view" class="hidden card">
     <h2>Nhập mã PIN của bố mẹ</h2>
     <div class="pin-display" id="pin-display">····</div>
+    <input id="pin-capture" type="tel" inputmode="numeric" autocomplete="off"
+           aria-label="Nhập mã PIN bằng phím số trên remote">
     <p id="pin-hint">Bấm số trên remote, nhấn OK để mở</p>
     <div id="pin-pad"></div>
     <button class="secondary" id="btn-show-pad">Hiện bàn phím</button>
@@ -110,7 +119,7 @@
       <div class="big" id="status-line">Đang tải…</div>
       <div class="muted" id="status-detail"></div>
       <div>
-        <button id="btn-bonus">➕ Thưởng 15 phút</button>
+        <span id="bonus-buttons"></span>
         <button id="btn-parent">👔 Bố mẹ xem 2 giờ</button>
         <button id="btn-parent-off" class="secondary">Tắt chế độ bố mẹ</button>
         <button id="btn-lock" class="danger">🔒 Khóa ngay</button>
@@ -134,6 +143,14 @@
         <input type="number" id="set-weekday" min="0" max="1440"></label>
       <label>Hạn mức cuối tuần (phút)
         <input type="number" id="set-weekend" min="0" max="1440"></label>
+      <label>Hạn mức 1 lần xem — ngày thường (phút, 0 = tắt)
+        <input type="number" id="set-session-weekday" min="0" max="1440"></label>
+      <label>Hạn mức 1 lần xem — cuối tuần (phút, 0 = tắt)
+        <input type="number" id="set-session-weekend" min="0" max="1440"></label>
+      <label>Nghỉ bao lâu thì tính phiên mới (phút)
+        <input type="number" id="set-session-gap" min="1" max="60"></label>
+      <label>Các mức thưởng (phút, cách nhau dấu phẩy, tối đa 8 mức)
+        <input type="text" class="wide" id="set-bonus-options"></label>
       <label><input type="checkbox" id="set-sleep-enabled"> Bật giờ ngủ</label>
       <label>Giờ ngủ bắt đầu <input type="time" id="set-sleep-start"></label>
       <label>Giờ ngủ kết thúc <input type="time" id="set-sleep-end"></label>
@@ -156,6 +173,7 @@ const $ = id => document.getElementById(id);
 const isLockPage = location.pathname.endsWith("/lock");
 let pin = "";
 let lastStatus = null;
+let wasPinVisible = false;
 
 function show(id, visible) { $(id).classList.toggle("hidden", !visible); }
 function message(text) { $("msg").textContent = text || ""; }
@@ -188,27 +206,43 @@ async function refresh() {
   const lockText = data.lock_reason === "sleep"
     ? "Đến giờ đi ngủ rồi con!"
     : data.lock_reason === "manual" ? "Bố mẹ đã khóa TV rồi con!"
-    : "Đã hết giờ xem TV hôm nay rồi!";
+    : data.lock_reason === "session"
+      ? "Hết giờ xem lần này rồi con, nghỉ một lúc nhé!"
+      : "Đã hết giờ xem TV hôm nay rồi!";
   $("lock-message").textContent = lockText;
   show("lock-view", data.locked && !data.authed);
   // PIN pad is always right there on the TV/lock page: no extra button
   // press before typing the PIN with the remote.
   show("pin-view", !data.authed && data.pin_set);
   show("main-view", !!data.authed);
+  // Grab remote-key focus the moment the PIN screen appears (and keep it
+  // if focus is nowhere), so digits + OK work with no pointer click.
+  const pinVisibleNow = !data.authed && data.pin_set;
+  if (pinVisibleNow && (!wasPinVisible
+      || document.activeElement === document.body)) {
+    focusPinCapture();
+  }
+  wasPinVisible = pinVisibleNow;
   if (!data.pin_set && !data.ingress) {
     message("Chưa đặt PIN. Mở panel TV Guard trong Home Assistant để đặt PIN lần đầu.");
   } else if ($("msg").textContent.startsWith("Chưa đặt PIN")) {
     message("");
   }
   if (data.authed) {
-    $("status-line").textContent =
-      `Đã xem ${data.used_minutes} / ${data.limit_minutes} phút · còn ${Math.max(0, data.remaining_minutes)} phút`;
+    $("status-line").textContent = data.session_limit_minutes > 0
+      ? `Phiên này: ${data.session_used_minutes}/${data.session_limit_minutes}` +
+        ` · Hôm nay: ${data.used_minutes}/${data.limit_minutes}` +
+        ` · còn ${Math.max(0, data.remaining_minutes)} phút`
+      : `Đã xem ${data.used_minutes} / ${data.limit_minutes} phút · còn ${Math.max(0, data.remaining_minutes)} phút`;
+    renderBonusButtons(data.bonus_options || []);
     $("status-detail").textContent =
       `App đang xem: ${data.current_app || "—"} · Nguồn: ${data.current_source || "—"}` +
       (data.parent_mode ? " · Đang chế độ bố mẹ" : "") +
       (data.locked ? " · ĐANG KHÓA (" + (
         data.lock_reason === "manual" ? "khóa thủ công"
-        : data.lock_reason === "sleep" ? "giờ ngủ" : "hết giờ") + ")" : "") +
+        : data.lock_reason === "sleep" ? "giờ ngủ"
+        : data.lock_reason === "session" ? "hết giờ phiên này"
+        : "hết giờ hôm nay") + ")" : "") +
       (data.enabled ? "" : " · Guard đang TẮT");
     $("btn-enabled").textContent = data.enabled ? "Tắt Guard" : "Bật Guard";
     // On the TV (after PIN login) changing the PIN needs the current PIN.
@@ -221,6 +255,11 @@ async function refresh() {
     if (data.settings && document.activeElement.tagName !== "INPUT") {
       $("set-weekday").value = data.settings.weekday_limit_minutes;
       $("set-weekend").value = data.settings.weekend_limit_minutes;
+      $("set-session-weekday").value = (data.settings.session_limit_weekday || 0);
+      $("set-session-weekend").value = (data.settings.session_limit_weekend || 0);
+      $("set-session-gap").value = (data.settings.session_gap_minutes || 5);
+      $("set-bonus-options").value =
+        (data.settings.bonus_options || [10, 15, 20, 30, 45]).join(", ");
       $("set-sleep-enabled").checked = !!data.settings.sleep_enabled;
       $("set-sleep-start").value = data.settings.sleep_start;
       $("set-sleep-end").value = data.settings.sleep_end;
@@ -251,9 +290,11 @@ function backspacePin() {
 $("btn-show-pad").onclick = () => {
   const shown = document.body.classList.toggle("show-pad");
   $("btn-show-pad").textContent = shown ? "Ẩn bàn phím" : "Hiện bàn phím";
+  focusPinCapture();
 };
 $("pin-submit").onclick = submitPin;
 async function submitPin() {
+  if (!pin) return;  // OK with no digits must not burn a PIN attempt
   const {status, data} = await api("api/pin", {pin});
   pin = ""; $("pin-display").textContent = "····";
   message(status === 200 ? "" : (data.message || "Không mở được."));
@@ -265,7 +306,20 @@ async function action(name, extra) {
   message(status === 200 ? "Đã lưu." : (data.error || "Lỗi."));
   await refresh();
 }
-$("btn-bonus").onclick = () => action("bonus15");
+let renderedBonusKey = "";
+function renderBonusButtons(options) {
+  const key = options.join(",");
+  if (key === renderedBonusKey) return;
+  renderedBonusKey = key;
+  const box = $("bonus-buttons");
+  box.innerHTML = "";
+  for (const minutes of options) {
+    const b = document.createElement("button");
+    b.textContent = `➕ ${minutes} phút`;
+    b.onclick = () => action("bonus", {minutes});
+    box.appendChild(b);
+  }
+}
 $("btn-parent").onclick = () => action("parent2h");
 $("btn-parent-off").onclick = () => action("parent_off");
 $("btn-lock").onclick = () => action("lock");
@@ -281,6 +335,10 @@ $("btn-set-pin").onclick = async () => {
 $("btn-save-settings").onclick = () => action("update_settings", {settings: {
   weekday_limit_minutes: Number($("set-weekday").value),
   weekend_limit_minutes: Number($("set-weekend").value),
+  session_limit_weekday: Number($("set-session-weekday").value),
+  session_limit_weekend: Number($("set-session-weekend").value),
+  session_gap_minutes: Number($("set-session-gap").value),
+  bonus_options: $("set-bonus-options").value,
   sleep_enabled: $("set-sleep-enabled").checked,
   sleep_start: $("set-sleep-start").value,
   sleep_end: $("set-sleep-end").value,
@@ -292,15 +350,33 @@ $("btn-save-settings").onclick = () => action("update_settings", {settings: {
 // Remote navigation: arrows move focus, digits type the PIN, OK = click.
 function focusables() {
   return [...document.querySelectorAll("button, input")]
-    .filter(el => el.offsetParent !== null);
+    .filter(el => el.offsetParent !== null && el.id !== "pin-capture");
 }
-function focusFirst() { const f = focusables(); if (f.length) f[0].focus(); }
+function focusPinCapture() {
+  const el = $("pin-capture");
+  if (el) el.focus({preventScroll: true});
+}
+function focusFirst() {
+  if (!$("pin-view").classList.contains("hidden")) { focusPinCapture(); return; }
+  const f = focusables(); if (f.length) f[0].focus();
+}
+// Fallback: if the browser delivers digits as text input instead of
+// keydown (some webOS builds), take them from the capture input.
+$("pin-capture").addEventListener("input", ev => {
+  for (const ch of ev.target.value.replace(/[^0-9]/g, "")) pressDigit(ch);
+  ev.target.value = "";
+});
+// Clicking anywhere on the PIN card (not a button) refocuses capture.
+$("pin-view").addEventListener("click", ev => {
+  if (ev.target.tagName !== "BUTTON") focusPinCapture();
+});
 document.addEventListener("keydown", ev => {
   const items = focusables();
   const idx = items.indexOf(document.activeElement);
   const code = ev.keyCode || ev.which || 0;
   const pinVisible = !$("pin-view").classList.contains("hidden")
-    && document.activeElement.tagName !== "INPUT";
+    && (document.activeElement.tagName !== "INPUT"
+        || document.activeElement.id === "pin-capture");
   // Remote digit keys: ev.key, main row 48-57, numpad 96-105. The webOS
   // remote may send any of these depending on model/browser.
   let digit = null;
@@ -328,7 +404,7 @@ document.addEventListener("keydown", ev => {
     ev.preventDefault();
     backspacePin();
   }
-});
+}, true);  // capture phase: digits/OK reach us before any focused button
 
 refresh().then(focusFirst);
 setInterval(refresh, 5000);
