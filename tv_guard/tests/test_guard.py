@@ -59,6 +59,69 @@ class TestLocking(unittest.TestCase):
                              "com.webos.app.browser", "", 5)
         self.assertNotIn("enforce_lock", actions)
 
+    def test_manual_lock_enforces_with_quota_remaining(self):
+        # Real-user bug: manual lock at 9.2/120 min never enforced, so
+        # reopening YouTube escaped for good.
+        s, st = fresh()
+        st["used_seconds"] = 9.2 * 60
+        guard.manual_lock(st)
+        actions = guard.tick(s, st, at(28, 10), "playing",
+                             "youtube.leanback.v4", "YouTube AdFree", 5)
+        self.assertIn("enforce_lock", actions)
+        self.assertTrue(st["locked"])
+        self.assertEqual(st["lock_reason"], "manual")
+
+    def test_manual_lock_enforces_even_excluded_app(self):
+        s, st = fresh()
+        s["excluded_apps"] = ["com.webos.app.browser", "netflix"]
+        s["excluded_sources"] = ["HDMI 2"]
+        guard.manual_lock(st)
+        actions = guard.tick(s, st, at(28, 10), "playing", "netflix", "", 5)
+        self.assertIn("enforce_lock", actions)
+        actions = guard.tick(s, st, at(28, 10, 1), "playing",
+                             "com.webos.app.hdmi2", "HDMI 2", 5)
+        self.assertIn("enforce_lock", actions)
+
+    def test_quota_lock_respects_excluded_app(self):
+        s, st = fresh()
+        s["excluded_apps"] = ["com.webos.app.browser", "netflix"]
+        st["used_seconds"] = 60 * 60
+        guard.tick(s, st, at(28, 10), "playing", "youtube.leanback.v4", "", 5)
+        self.assertTrue(st["locked"])
+        actions = guard.tick(s, st, at(28, 10, 1), "playing", "netflix", "", 5)
+        self.assertNotIn("enforce_lock", actions)
+
+    def test_browser_foreground_never_enforces(self):
+        s, st = fresh()
+        guard.manual_lock(st)
+        actions = guard.tick(s, st, at(28, 10), "playing",
+                             "com.webos.app.browser", "", 5)
+        self.assertNotIn("enforce_lock", actions)
+        # TV off while manual-locked: nothing to pull back.
+        actions = guard.tick(s, st, at(28, 10, 1), "off", "", "", 5)
+        self.assertNotIn("enforce_lock", actions)
+
+    def test_counting_continues_while_locked_and_escaped(self):
+        # Real-user bug: used time froze at 9.2 min while locked.
+        s, st = fresh()
+        st["used_seconds"] = 9.2 * 60
+        guard.manual_lock(st)
+        guard.tick(s, st, at(28, 10), "playing", "youtube.leanback.v4", "", 60)
+        self.assertAlmostEqual(st["used_seconds"], 9.2 * 60 + 60)
+        # Sitting on the lock page (browser) still counts nothing.
+        guard.tick(s, st, at(28, 10, 1), "playing",
+                   "com.webos.app.browser", "", 60)
+        self.assertAlmostEqual(st["used_seconds"], 9.2 * 60 + 60)
+
+    def test_quota_lock_escape_counts_deeper_negative(self):
+        s, st = fresh()
+        st["used_seconds"] = 60 * 60
+        guard.tick(s, st, at(28, 10), "playing", "youtube.leanback.v4", "", 0)
+        self.assertTrue(st["locked"])
+        guard.tick(s, st, at(28, 10, 1), "playing", "youtube.leanback.v4", "", 120)
+        self.assertAlmostEqual(
+            guard.remaining_minutes(s, st, at(28, 10).date()), -2.0)
+
     def test_warnings_at_10_and_2(self):
         s, st = fresh()
         st["used_seconds"] = 50 * 60
@@ -194,6 +257,21 @@ class TestUiRelativeApiPaths(unittest.TestCase):
     def test_pin_pad_hidden_until_pin_set(self):
         self.assertIn(
             'show("pin-view", !data.authed && data.pin_set', self.ui)
+
+    def test_pin_pad_shown_immediately_on_lock_page(self):
+        # No "parent unlock" button to press before the PIN pad appears.
+        self.assertNotIn("btn-show-pin", self.ui)
+        self.assertNotIn("pinPadOpen", self.ui)
+        self.assertIn('show("pin-view", !data.authed && data.pin_set);', self.ui)
+
+    def test_panel_pin_card_is_reset_only(self):
+        self.assertIn("Đặt lại PIN khi quên", self.ui)
+        self.assertIn('$("pin-current-label").classList.toggle("hidden", !!data.ingress)',
+                      self.ui)
+
+    def test_lock_reason_shown_in_status(self):
+        self.assertIn("khóa thủ công", self.ui)
+        self.assertIn("Bố mẹ đã khóa TV rồi con!", self.ui)
 
 
 if __name__ == "__main__":

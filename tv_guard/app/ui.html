@@ -40,8 +40,7 @@
 
   <section id="lock-view" class="hidden">
     <p class="big" id="lock-message">Đã hết giờ xem TV hôm nay rồi!</p>
-    <p class="muted">Các con nghỉ mắt một chút nhé. Bố mẹ bấm nút dưới đây và nhập PIN để mở.</p>
-    <button id="btn-show-pin">🔓 Bố mẹ mở khóa</button>
+    <p class="muted">Các con nghỉ mắt một chút nhé. Bố mẹ nhập mã PIN ngay bên dưới để mở.</p>
   </section>
 
   <section id="pin-view" class="hidden card">
@@ -68,7 +67,7 @@
 
     <div class="card" id="pin-setup">
       <h2 id="pin-setup-title">Đặt mã PIN</h2>
-      <label>PIN hiện tại (chỉ cần khi đổi PIN từ TV)
+      <label id="pin-current-label">PIN hiện tại
         <input type="password" id="pin-current" inputmode="numeric"></label>
       <label>PIN mới (4–8 chữ số)
         <input type="password" id="pin-new" inputmode="numeric"></label>
@@ -119,11 +118,14 @@ async function refresh() {
   lastStatus = data;
   document.body.classList.toggle("locked", !!data.locked);
   const lockText = data.lock_reason === "sleep"
-    ? "Đến giờ đi ngủ rồi con!" : "Đã hết giờ xem TV hôm nay rồi!";
+    ? "Đến giờ đi ngủ rồi con!"
+    : data.lock_reason === "manual" ? "Bố mẹ đã khóa TV rồi con!"
+    : "Đã hết giờ xem TV hôm nay rồi!";
   $("lock-message").textContent = lockText;
   show("lock-view", data.locked && !data.authed);
-  show("pin-view", !data.authed && data.pin_set && (!data.locked || pinPadOpen));
-  $("btn-show-pin").classList.toggle("hidden", !data.pin_set);
+  // PIN pad is always right there on the TV/lock page: no extra button
+  // press before typing the PIN with the remote.
+  show("pin-view", !data.authed && data.pin_set);
   show("main-view", !!data.authed);
   if (!data.pin_set && !data.ingress) {
     message("Chưa đặt PIN. Mở panel TV Guard trong Home Assistant để đặt PIN lần đầu.");
@@ -136,10 +138,18 @@ async function refresh() {
     $("status-detail").textContent =
       `App đang xem: ${data.current_app || "—"} · Nguồn: ${data.current_source || "—"}` +
       (data.parent_mode ? " · Đang chế độ bố mẹ" : "") +
-      (data.locked ? " · ĐANG KHÓA" : "") +
+      (data.locked ? " · ĐANG KHÓA (" + (
+        data.lock_reason === "manual" ? "khóa thủ công"
+        : data.lock_reason === "sleep" ? "giờ ngủ" : "hết giờ") + ")" : "") +
       (data.enabled ? "" : " · Guard đang TẮT");
     $("btn-enabled").textContent = data.enabled ? "Tắt Guard" : "Bật Guard";
-    $("pin-setup-title").textContent = data.pin_set ? "Đổi mã PIN" : "Đặt mã PIN lần đầu";
+    // On the TV (after PIN login) changing the PIN needs the current PIN.
+    // In the HA panel the parent is already logged into HA, so that card
+    // is just first-time setup / forgot-PIN reset: new PIN only.
+    $("pin-current-label").classList.toggle("hidden", !!data.ingress);
+    $("pin-setup-title").textContent = data.ingress
+      ? (data.pin_set ? "Đặt lại PIN khi quên" : "Đặt mã PIN lần đầu")
+      : "Đổi mã PIN";
     if (data.settings && document.activeElement.tagName !== "INPUT") {
       $("set-weekday").value = data.settings.weekday_limit_minutes;
       $("set-weekend").value = data.settings.weekend_limit_minutes;
@@ -152,8 +162,6 @@ async function refresh() {
   }
 }
 
-let pinPadOpen = !isLockPage;
-$("btn-show-pin").onclick = () => { pinPadOpen = true; refresh(); focusFirst(); };
 
 const pad = $("pin-pad");
 for (const d of "1234567890") {
@@ -188,8 +196,11 @@ $("btn-unlock").onclick = () => action("unlock");
 $("btn-enabled").onclick = () =>
   action("set_enabled", {enabled: !(lastStatus && lastStatus.enabled)});
 $("btn-reset-usage").onclick = () => action("reset_usage");
-$("btn-set-pin").onclick = () => action("set_pin", {
-  current_pin: $("pin-current").value, new_pin: $("pin-new").value});
+$("btn-set-pin").onclick = async () => {
+  await action("set_pin", {
+    current_pin: $("pin-current").value, new_pin: $("pin-new").value});
+  $("pin-current").value = ""; $("pin-new").value = "";
+};
 $("btn-save-settings").onclick = () => action("update_settings", {settings: {
   weekday_limit_minutes: Number($("set-weekday").value),
   weekend_limit_minutes: Number($("set-weekend").value),

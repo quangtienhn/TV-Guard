@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.1.3
+
+- Sửa khóa thủ công bị bypass: trước đây watchdog chỉ kéo về trang khóa khi
+  khóa do hết giờ/giờ ngủ; bấm "Khóa ngay" lúc còn hạn mức thì mở lại app
+  là thoát hẳn. Nay mọi trạng thái khóa đều được enforce: khóa thủ công
+  kéo về từ mọi app trừ trình duyệt trang khóa (kể cả app/cổng loại trừ);
+  khóa hết giờ/giờ ngủ vẫn tôn trọng danh sách loại trừ như cũ.
+- Đếm giờ không còn đóng băng khi đang khóa: thoát khóa ra xem tiếp vẫn
+  tính vào hạn mức (remaining có thể âm sâu hơn, đúng thời gian đã xem).
+  Ngồi ở trang khóa (trình duyệt) vẫn không đếm.
+- Trang khóa trên TV hiện bàn phím PIN ngay, bỏ nút "Bố mẹ mở khóa" trung
+  gian; phím số remote nhập trực tiếp.
+- Panel HA: mục PIN thu gọn thành đặt lần đầu / "Đặt lại PIN khi quên"
+  (chỉ PIN mới, đã đăng nhập HA nên không hỏi PIN hiện tại). Trên TV sau
+  khi nhập PIN đúng vẫn đổi PIN với PIN hiện tại như cũ.
+- Dòng trạng thái hiện lý do khóa (khóa thủ công/hết giờ/giờ ngủ); trang
+  khóa thủ công hiện "Bố mẹ đã khóa TV rồi con!".
+
 ## 0.1.2
 
 - Sửa lỗi không đặt được PIN trong panel HA: giao diện dùng đường dẫn API
