@@ -10,7 +10,7 @@ Chỉnh được **cả từ TV lẫn từ Home Assistant**, có **mã PIN** ch�
 > parents adjust settings from the TV (PIN-protected, verified server-side)
 > or from Home Assistant. No cloud, Python stdlib only.
 
-## Tính năng (v0.4.0)
+## Tính năng (v0.4.1)
 
 - Đếm phút xem theo app đang mở trên TV (qua entity `webostv` trong HA).
   Chọn được **app nào tính giờ**: tất cả app trừ danh sách loại trừ
@@ -20,7 +20,10 @@ Chỉnh được **cả từ TV lẫn từ Home Assistant**, có **mã PIN** ch�
   **hạn mức 1 lần xem (phiên)** và **hạn mức cả ngày** cộng dồn các lần
   xem (vd phiên 30 phút, ngày 2 giờ). Lần xem chưa hết mà tắt nghỉ đủ
   lâu (`session_gap_minutes`, mặc định 5 phút) thì lần sau tính đủ phiên
-  mới; tắt TV bật lại ngay không reset phiên. Mặc định hạn mức phiên tắt
+  mới; tắt TV bật lại ngay không reset phiên. Hết quota phiên mà bố mẹ
+  nhập PIN bấm **Mở khóa** thì bắt đầu phiên mới trọn hạn mức (hạn mức
+  ngày vẫn tích lũy; ngày cũng hết thì khóa lại theo giờ ngày, phải
+  thưởng hoặc đặt lại bộ đếm). Mặc định hạn mức phiên tắt
   (0), tự bật trong cài đặt. **Giờ ngủ** qua nửa đêm được, reset 00:00
   (Asia/Saigon).
 - Nhắc trên TV khi còn **10 phút** và **2 phút** (toast).

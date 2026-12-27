@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.4.1
+
+- **Mở khóa sau khi hết quota phiên = bắt đầu phiên mới**: trước đây
+  nhập PIN rồi bấm **Mở khóa** xong bị khóa lại ngay, vì bộ đếm phiên
+  vẫn ở mức hết hạn. Từ 0.4.1, nếu hạn mức phiên đã hết thì mở khóa
+  (nút trên TV sau PIN, panel HA, hay API/script cùng action `unlock`)
+  reset bộ đếm phiên về 0 tại thời điểm mở khóa, phiên mới có trọn
+  hạn mức phiên và đếm tiếp từ đó. **Hạn mức ngày giữ nguyên tích
+  lũy**: nếu ngày cũng đã hết quota thì vẫn khóa lại với lý do hết
+  giờ ngày — muốn xem tiếp phải thưởng thêm phút hoặc đặt lại bộ đếm
+  hôm nay. Mở khóa khi phiên chưa hết (khóa thủ công/giờ ngủ giữa
+  phiên) **không** reset phiên đang dở. Thưởng vẫn cộng vào cả hai
+  hạn mức như cũ.
+- **Chưa kiểm chứng trên TV thật**: hết quota phiên → PIN → Mở khóa →
+  xem tiếp trọn phiên mới không bị khóa lại.
+
 ## 0.4.0
 
 - **Tắt bàn phím ảo của TV trên màn hình PIN**: ô PIN không còn là

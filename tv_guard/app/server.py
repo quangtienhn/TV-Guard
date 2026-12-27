@@ -754,7 +754,9 @@ class Handler(BaseHTTPRequestHandler):
             elif action == "lock":
                 guard.manual_lock(st)
             elif action == "unlock":
-                guard.manual_unlock(st)
+                # Session exhausted -> fresh session; daily exhausted
+                # still re-locks as "quota" on the next tick.
+                guard.manual_unlock(st, s, now.date(), now.timestamp())
             elif action == "set_enabled":
                 s["enabled"] = bool(body.get("enabled"))
                 if not s["enabled"]:
