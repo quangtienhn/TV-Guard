@@ -3,6 +3,8 @@
 # 1. Chép file này vào thư mục packages của HA (tên file giữ gạch dưới tv_guard.yaml).
 # 2. Sửa CHANGE_ME_HA_IP thành IP LAN của máy HA (cùng IP đã điền ha_lan_host
 #    trong cấu hình add-on), vd 192.168.1.105.
+#    Nếu đã đổi host port của add-on (vd 8766 vì trùng 8765) thì sửa luôn
+#    cổng 8765 trong URL rest_command bên dưới thành cổng đã đổi.
 # 3. Thêm vào secrets.yaml:  tv_guard_api_secret: <chuỗi đã đặt ở option api_secret>
 #    (ghi nguyên giá trị, không bọc ngoặc kép quanh !secret ở dưới).
 

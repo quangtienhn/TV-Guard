@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1
+
+- Sửa lỗi đổi host port: add-on tự nhận diện host port thật qua Supervisor
+  (`/addons/self/info`) để dựng URL trang khóa, thêm option `tv_port`
+  (0 = tự nhận diện) làm dự phòng. Trước đây đổi 8765 sang cổng khác thì
+  add-on chạy nhưng TV vẫn bị trỏ về 8765.
+
 ## 0.1.0
 
 - Bản đầu tiên: đếm giờ xem theo app foreground của TV LG qua entity webostv.

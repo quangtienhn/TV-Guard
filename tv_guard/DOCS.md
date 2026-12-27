@@ -5,7 +5,7 @@
 Add-on poll entity TV mỗi 5 giây qua HA API, đọc `app_id`/`source` của app
 đang mở. Phút xem tích lũy khi TV bật và app/nguồn không nằm trong danh sách
 loại trừ. Hết hạn mức hoặc vào giờ ngủ: add-on ra lệnh TV mở trình duyệt tới
-trang khóa `http://<ha_lan_host>:8765/lock`, tắt tiếng, và kéo TV về trang
+trang khóa `http://<ha_lan_host>:<host_port>/lock` (host port mặc định 8765), tắt tiếng, và kéo TV về trang
 khóa nếu trẻ chuyển sang app khác. Trạng thái lưu trong `/data/state.json`
 (ghi nguyên tử), reset phút xem lúc 00:00 giờ Asia/Saigon.
 
@@ -17,6 +17,7 @@ khóa nếu trẻ chuyển sang app khác. Trạng thái lưu trong `/data/state
 | `ha_lan_host` | IP LAN của máy HA, TV dùng để mở trang khóa. Bắt buộc điền. |
 | `api_secret` | Bí mật cho scripts HA gọi `/api/action` (header `X-Api-Secret`). Để trống = tắt đường này. |
 | `launch_mode` | `launcher_launch` (mặc định) hoặc `launcher_open` nếu TV không mở trang khóa. |
+| `tv_port` | `0` = tự nhận diện host port qua Supervisor. Điền số cổng (vd `8766`) để ép dùng cổng đó cho URL trang khóa. |
 
 ## PIN
 
@@ -36,6 +37,16 @@ nguồn loại trừ (vd `HDMI 2`). Xem `app_id` thật của từng app ở
 
 ## Lưu ý
 
-- Cổng 8765 chỉ trong LAN, không mở ra internet.
+- Cổng trang khóa (mặc định 8765) chỉ trong LAN, không mở ra internet.
+## Trùng cổng 8765 ("port 8765 is already in use")
+
+Đổi được. HA → **Settings → Apps → TV Guard → Configuration** → mục
+**Network** đổi host port `8765` thành cổng trống khác (vd `8766`) →
+**Save** → **Start**. Add-on tự nhận diện host port mới qua Supervisor để
+dựng đúng URL trang khóa cho TV (log lúc start ghi `tv_host_port=...`).
+Nếu log vẫn báo cổng cũ, đặt thêm option `tv_port: 8766` (đúng cổng đã
+đổi) rồi restart add-on. Lưu ý: nếu dùng `ha-package/tv_guard.yaml` thì
+sửa luôn cổng trong URL `rest_command` cho khớp.
+
 - Tắt Guard (nút Bật/tắt Guard) khi chạy giả lập có người xem TV lúc vắng nhà.
 - Add-on không root TV, không cài gì lên TV; chỉ dùng LG Connect Apps qua HA.
