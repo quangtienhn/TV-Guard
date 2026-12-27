@@ -16,6 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import guard
+import ssap
 
 TZ = timezone(timedelta(hours=7), "Asia/Saigon")  # VN: UTC+7, no DST; Alpine has no tzdata
 DATA_DIR = Path(os.environ.get("TV_GUARD_DATA_DIR", "/data"))
@@ -29,6 +30,7 @@ DEFAULT_OPTIONS = {
     "api_secret": "",
     "launch_mode": "full",
     "tv_port": 0,
+    "tv_host": "",
 }
 
 
@@ -49,7 +51,7 @@ class Store:
     """Settings + state persisted atomically in /data/state.json."""
 
     def __init__(self):
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()  # status_payload -> ssap_paired re-enters
         self.path = DATA_DIR / "state.json"
         self.settings = dict(guard.DEFAULT_SETTINGS)
         self.state = guard.default_state(datetime.now(TZ).date())
@@ -134,6 +136,12 @@ class Engine:
         self._last_poll = time.monotonic()
         self._last_enforce = 0.0
         self._last_mirror = ""
+        # SSAP auto-click runtime status for the panel (no secrets).
+        self.ssap_status = {"pairing": False, "prompt_shown": False,
+                            "last_error": "", "last_click_ok": None,
+                            "last_click_at": 0.0}
+        self._ssap_generation = 0
+        self._ssap_last_schedule = 0.0
 
     # -- TV actions ------------------------------------------------------
     def _webostv(self, command: str, payload: dict):
@@ -164,6 +172,122 @@ class Engine:
             self._webostv(command, payload)
         self.ha.call_service("media_player", "volume_mute", {
             "entity_id": self.options["tv_entity"], "is_volume_muted": True})
+        self.schedule_auto_click()
+
+    # -- SSAP auto pointer-click ----------------------------------------
+    def ssap_configured(self) -> bool:
+        return bool(str(self.options.get("tv_host") or "").strip())
+
+    def ssap_paired(self) -> bool:
+        if not self.ssap_configured():
+            return False
+        with self.store.lock:
+            return bool(self.store.state.get("ssap_client_key")) and \
+                self.store.state.get("ssap_paired_host") == \
+                str(self.options.get("tv_host") or "").strip()
+
+    def schedule_auto_click(self):
+        """After launching the lock page, inject one pointer click so
+        the page gains focus and remote digits reach the PIN field.
+        No-op unless tv_host is set and pairing is done (v0.2.0
+        behaviour otherwise). Throttled so watchdog relaunches do not
+        click-spam; the worker re-checks locked+browser before firing,
+        so an unlock/app change in the meantime cancels the click."""
+        if not self.ssap_paired():
+            return
+        now_mono = time.monotonic()
+        if now_mono - self._ssap_last_schedule < 8:
+            return
+        self._ssap_last_schedule = now_mono
+        self._ssap_generation += 1
+        generation = self._ssap_generation
+        threading.Thread(target=self._auto_click_worker,
+                         args=(generation,), daemon=True).start()
+
+    def _auto_click_worker(self, generation: int):
+        time.sleep(1.8)  # let the lock page load and take foreground
+        for attempt in range(2):
+            with self.store.lock:
+                still_locked = bool(self.store.state.get("locked"))
+                foreground = self.store.state.get("current_app", "")
+                key = self.store.state.get("ssap_client_key")
+            if generation != self._ssap_generation or not still_locked \
+                    or foreground != guard.LOCK_BROWSER_APP or not key:
+                return  # unlocked / app changed / superseded: no click
+            try:
+                new_key = ssap.send_center_click(
+                    str(self.options.get("tv_host")).strip(), key)
+            except Exception as exc:  # silent fallback to manual click
+                self.ssap_status["last_click_ok"] = False
+                self.ssap_status["last_error"] = str(exc)[:200]
+                print(f"[tv_guard] ssap auto-click failed: {exc}",
+                      flush=True)
+                if attempt == 0:
+                    time.sleep(2.0)
+                    continue
+                return
+            with self.store.lock:
+                if new_key and new_key != key:
+                    self.store.state["ssap_client_key"] = new_key
+                    self.store.save()
+            self.ssap_status.update(last_click_ok=True, last_error="",
+                                    last_click_at=time.time())
+            print("[tv_guard] ssap auto-click sent", flush=True)
+            return
+
+    def start_pairing(self) -> str:
+        """Kick off SSAP pairing in a thread (TV shows accept prompt).
+        Returns an error string, or '' when started."""
+        if not self.ssap_configured():
+            return "Chưa điền tv_host trong Configuration của add-on."
+        if self.ssap_status["pairing"]:
+            return "Đang ghép nối, nhìn lên TV và bấm Đồng ý."
+        self.ssap_status.update(pairing=True, prompt_shown=False,
+                                last_error="")
+        threading.Thread(target=self._pairing_worker, daemon=True).start()
+        return ""
+
+    def _pairing_worker(self):
+        host = str(self.options.get("tv_host") or "").strip()
+        try:
+            key = ssap.pair(
+                host, timeout=90.0,
+                on_prompt=lambda: self.ssap_status.update(
+                    prompt_shown=True))
+        except Exception as exc:
+            self.ssap_status.update(pairing=False,
+                                    last_error=str(exc)[:200])
+            print(f"[tv_guard] ssap pairing failed: {exc}", flush=True)
+            return
+        with self.store.lock:
+            self.store.state["ssap_client_key"] = key
+            self.store.state["ssap_paired_host"] = host
+            self.store.save()
+        self.ssap_status.update(pairing=False, last_error="")
+        print("[tv_guard] ssap pairing done", flush=True)
+
+    def test_click(self) -> str:
+        """Manual test click from the panel. Returns error or ''."""
+        if not self.ssap_configured():
+            return "Chưa điền tv_host trong Configuration của add-on."
+        with self.store.lock:
+            key = self.store.state.get("ssap_client_key")
+        if not key:
+            return "Chưa ghép nối TV. Bấm Ghép nối TV trước."
+        try:
+            new_key = ssap.send_center_click(
+                str(self.options.get("tv_host")).strip(), key)
+        except Exception as exc:
+            self.ssap_status.update(last_click_ok=False,
+                                    last_error=str(exc)[:200])
+            return f"Gửi click thất bại: {exc}"
+        with self.store.lock:
+            if new_key and new_key != key:
+                self.store.state["ssap_client_key"] = new_key
+                self.store.save()
+        self.ssap_status.update(last_click_ok=True, last_error="",
+                                last_click_at=time.time())
+        return ""
 
     def return_to_last_app(self, state: dict):
         """Bonus/parent/unlock while locked: unmute and go back to the
@@ -346,8 +470,19 @@ def status_payload(handler: BaseHTTPRequestHandler) -> dict:
             "pin_set": bool(st["pin"]),
             "authed": is_authed(handler),
             "ingress": is_ingress(handler),
+            # Lock-page hint only: will a click be injected for us?
+            "auto_click": ENGINE.ssap_paired(),
         }
         if payload["authed"]:
+            payload["ssap"] = {
+                "configured": ENGINE.ssap_configured(),
+                "tv_host": str(OPTIONS.get("tv_host") or ""),
+                "paired": ENGINE.ssap_paired(),
+                "pairing": ENGINE.ssap_status["pairing"],
+                "prompt_shown": ENGINE.ssap_status["prompt_shown"],
+                "last_error": ENGINE.ssap_status["last_error"],
+                "last_click_ok": ENGINE.ssap_status["last_click_ok"],
+            }
             payload["settings"] = s
             seen = st.get("seen_apps") or {}
             payload["seen_apps"] = [
@@ -438,6 +573,19 @@ class Handler(BaseHTTPRequestHandler):
         ingress = is_ingress(self)
         if not (is_authed(self, touch=True) or has_api_secret(self)):
             return self._json(401, {"ok": False, "error": "unauthorized"})
+        if action in ("ssap_pair", "ssap_test_click"):
+            # Pairing/test-click only from the HA panel (ingress):
+            # a LAN PIN session or api_secret must not trigger prompts.
+            if not ingress:
+                return self._json(403, {
+                    "ok": False,
+                    "error": "Chỉ ghép nối được từ panel TV Guard trong HA."})
+            error = ENGINE.start_pairing() if action == "ssap_pair" \
+                else ENGINE.test_click()
+            if error:
+                return self._json(400, {"ok": False, "error": error})
+            return self._json(200, {"ok": True,
+                                    "status": status_payload(self)})
         now = datetime.now(TZ)
         return_state = None
         with STORE.lock:

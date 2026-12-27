@@ -18,6 +18,28 @@ khóa nếu trẻ chuyển sang app khác. Trạng thái lưu trong `/data/state
 | `api_secret` | Bí mật cho scripts HA gọi `/api/action` (header `X-Api-Secret`). Để trống = tắt đường này. |
 | `launch_mode` | `full` (mặc định từ 0.1.9: mở trang khóa rồi launch trình duyệt `fullMode` toàn màn hình; bản cũ phải đổi tay sang `full`). `launcher_open`/`launcher_launch` dự phòng. |
 | `tv_port` | `0` = tự nhận diện host port qua Supervisor. Điền số cổng (vd `8766`) để ép dùng cổng đó cho URL trang khóa. |
+| `tv_host` | IP LAN của TV cho SSAP auto-click (xem mục dưới). Trống = tắt, giữ hành vi click tay 0.2.0. |
+
+## Tự động kích hoạt nhập PIN (SSAP, từ 0.3.0)
+
+Trình duyệt webOS không đưa phím remote cho trang khóa trước cú click
+chuột đầu tiên (kiểm chứng trên TV thật, 0.1.5–0.2.0). Từ 0.3.0 add-on
+tự gửi cú click đó:
+
+1. Configuration điền `tv_host` = IP LAN của TV (nên đặt IP tĩnh/DHCP
+   reservation cho TV), Save, Restart add-on.
+2. Mở panel **TV Guard** trong HA → thẻ **Tự động kích hoạt nhập PIN
+   (SSAP)** → **Ghép nối TV** → TV hiện yêu cầu kết nối, bấm **Đồng ý**
+   bằng remote (một lần duy nhất). Client-key lưu trong
+   `/data/state.json`, không hiện qua API/log.
+3. Từ đó mỗi lần trang khóa mở, add-on chờ ~2 giây rồi tự click vào
+   giữa màn hình qua pointer input socket; nhập PIN bằng phím số ngay.
+   Chỉ click khi vẫn đang khóa và trình duyệt ở tiền cảnh; lỗi (TV đổi
+   IP, mất ghép nối) thì quay về click tay như cũ, lỗi hiện trong thẻ
+   SSAP của panel. Nút **Gửi click thử** để kiểm tra ngay.
+
+Ghép nối/test click chỉ bấm được từ panel HA (ingress), không qua trang
+TV hay api_secret. Đổi IP TV thì sửa `tv_host` và ghép nối lại.
 
 ## PIN
 
@@ -51,9 +73,9 @@ trình duyệt webOS không đưa phím remote nào (số, mũi tên, OK) cho
 trang trước cú click chuột đầu tiên, kể cả fullMode — nên từ 0.2.0
 bàn phím số hiện sẵn trên màn hình khóa và **bấm OK chuột bay một lần
 ở bất cứ đâu** trên màn hình là nhập PIN bằng phím số remote được.
-Một click là tối thiểu của trình duyệt này; bỏ hẳn click cần app cài
-trên TV hoặc add-on tự gửi click qua SSAP pointer socket (ghi nhận,
-chưa làm). Điều hướng mũi tên trên trang TV theo hình học, tới cuối
+Một click là tối thiểu của trình duyệt này; từ 0.3.0 add-on tự gửi cú
+click đó qua SSAP pointer socket sau khi ghép nối một lần (mục trên),
+chưa ghép nối thì vẫn click tay một lần. Điều hướng mũi tên trên trang TV theo hình học, tới cuối
 thì dừng, không cuộn tròn; mọi nút nền đặc phân biệt cụm bằng màu,
 nút chưa dùng được (`aria-disabled`) vẫn chọn được bằng mũi tên và
 báo lý do khi bấm. Icon

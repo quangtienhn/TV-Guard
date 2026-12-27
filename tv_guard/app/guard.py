@@ -13,7 +13,7 @@ import time
 from datetime import date, datetime, timedelta
 from xml.sax.saxutils import escape as xml_escape
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 
 DEFAULT_SETTINGS = {
     "enabled": True,
@@ -123,6 +123,10 @@ def default_state(today: date) -> dict:
         "pin": None,  # {"salt": hex, "hash": hex} or None when unset
         "pin_failed_attempts": 0,
         "pin_locked_until": 0.0,
+        # SSAP pairing for auto pointer-click on the lock screen.
+        # client-key is a credential: /data only, never via API/log.
+        "ssap_client_key": None,
+        "ssap_paired_host": "",
     }
 
 
