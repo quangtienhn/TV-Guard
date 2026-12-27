@@ -1003,8 +1003,28 @@ class TestSsapAutoClick(unittest.TestCase):
 
     def test_pointer_frames_format(self):
         import ssap
-        self.assertEqual(ssap.CENTER_CLICK_FRAMES[-1], "type:click\n\n")
-        self.assertIn("type:move\ndx:960\ndy:540", ssap.CENTER_CLICK_FRAMES[1])
+        frames = ssap.CENTER_CLICK_FRAMES
+        # v0.3.1 activation: wheel scroll wakes the cursor first
+        # (net zero), then moves, wiggle, click, pause, click again.
+        self.assertEqual(frames[0], "type:scroll\ndx:0\ndy:1\n\n")
+        self.assertEqual(frames[1], "type:scroll\ndx:0\ndy:-1\n\n")
+        self.assertEqual(frames[2],
+                         "type:move\ndx:-10000\ndy:-10000\ndown:0\n\n")
+        self.assertEqual(frames[-1], "type:click\n\n")
+        self.assertEqual(frames[-2], "type:click\n\n")
+        self.assertEqual(ssap.POINTER_ACTIVATION_SEQUENCE[-2][1], 0.5)
+        # Net pointer position ends at screen centre 960,540.
+        x = y = 0
+        for frame in frames:
+            fields = dict(line.split(":", 1) for line in
+                          frame.strip().split("\n") if ":" in line)
+            if fields.get("type") == "move":
+                x = max(0, x + int(fields["dx"]))
+                y = max(0, y + int(fields["dy"]))
+        self.assertEqual((x, y), (960, 540))
+        log = ssap.activation_log_line()
+        self.assertTrue(log.startswith("scroll(0,1) scroll(0,-1)"))
+        self.assertTrue(log.endswith("click click"))
         self.assertEqual(ssap.ENTER_FRAME, "type:button\nname:ENTER\n\n")
         self.assertEqual(
             ssap.INPUT_SOCKET_URI,
@@ -1104,7 +1124,7 @@ class TestSsapAutoClick(unittest.TestCase):
             # Pointer connection.
             pconn, _ = server.accept()
             pbuf = handshake(pconn)
-            for _ in range(3):
+            for _ in range(len(ssap.CENTER_CLICK_FRAMES)):
                 raw, pbuf = read_frame(pconn, pbuf)
                 received["pointer_frames"].append(raw.decode())
             pconn.close()
@@ -1147,6 +1167,8 @@ class TestSsapAutoClick(unittest.TestCase):
         self.assertIn('"tv_host": ""', server)
         self.assertIn("schedule_auto_click", server)
         self.assertIn("ssap.send_center_click", server)
+        self.assertIn("ssap pointer activation sent", server)
+        self.assertIn("ssap.activation_log_line()", server)
         self.assertIn('action in ("ssap_pair", "ssap_test_click")', server)
         self.assertIn("if not ingress:", server)
         # Client-key stored in state only; status exposes paired bool.

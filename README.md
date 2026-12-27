@@ -10,7 +10,7 @@ Chỉnh được **cả từ TV lẫn từ Home Assistant**, có **mã PIN** ch�
 > parents adjust settings from the TV (PIN-protected, verified server-side)
 > or from Home Assistant. No cloud, Python stdlib only.
 
-## Tính năng (v0.3.0)
+## Tính năng (v0.3.1)
 
 - Đếm phút xem theo app đang mở trên TV (qua entity `webostv` trong HA).
   Chọn được **app nào tính giờ**: tất cả app trừ danh sách loại trừ
@@ -29,7 +29,9 @@ Chỉnh được **cả từ TV lẫn từ Home Assistant**, có **mã PIN** ch�
   thì theo lý do khóa), bàn phím số hiện sẵn, nhập PIN bằng phím số
   remote. Trình duyệt webOS không đưa phím remote cho trang trước cú
   click chuột đầu tiên (đã kiểm chứng trên TV thật), nên từ 0.3.0
-  add-on tự gửi click đó qua SSAP sau khi ghép nối một lần (điền
+  add-on tự gửi thao tác đó qua SSAP sau khi ghép nối một lần (0.3.1:
+  lăn cuộn + di chuột kích hoạt con trỏ rồi click, vì click trơ không
+  làm con trỏ thức dậy; điền
   `tv_host`, bấm **Ghép nối TV** trong panel, Đồng ý trên TV); chưa ghép
   nối thì bấm OK chuột bay một lần ở bất cứ đâu như cũ. Tắt tiếng; trẻ thoát
   sang app khác sẽ bị

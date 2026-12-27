@@ -32,8 +32,11 @@ tự gửi cú click đó:
    (SSAP)** → **Ghép nối TV** → TV hiện yêu cầu kết nối, bấm **Đồng ý**
    bằng remote (một lần duy nhất). Client-key lưu trong
    `/data/state.json`, không hiện qua API/log.
-3. Từ đó mỗi lần trang khóa mở, add-on chờ ~2 giây rồi tự click vào
-   giữa màn hình qua pointer input socket; nhập PIN bằng phím số ngay.
+3. Từ đó mỗi lần trang khóa mở, add-on chờ ~2 giây rồi tự kích hoạt
+   con trỏ qua pointer input socket (lăn cuộn + di chuột + click hai
+   lần vào giữa màn hình, như thao tác chuột bay bằng tay — từ 0.3.1;
+   bản 0.3.0 chỉ click trơ nên con trỏ không thức dậy trên TV thật);
+   nhập PIN bằng phím số ngay. Log add-on ghi chuỗi đã gửi.
    Chỉ click khi vẫn đang khóa và trình duyệt ở tiền cảnh; lỗi (TV đổi
    IP, mất ghép nối) thì quay về click tay như cũ, lỗi hiện trong thẻ
    SSAP của panel. Nút **Gửi click thử** để kiểm tra ngay.
