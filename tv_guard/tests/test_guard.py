@@ -1006,7 +1006,7 @@ class TestResetDayAndAnyKeyPin(unittest.TestCase):
             .read_text(encoding="utf-8")
         # v0.7.0 outline groups on white; red only for Khóa ngay.
         self.assertIn("button.reset, button.guard { color:var(--muted); }", ui)
-        self.assertIn("button.danger { border-color:#e5b4ae;", ui)
+        self.assertIn("button.danger { border-color:var(--danger-border);", ui)
         self.assertIn("button.primary { background:var(--teal);", ui)
         self.assertIn('id="btn-reset-bonus" class="reset"', ui)
         self.assertIn('id="btn-reset-day" class="reset"', ui)
@@ -1251,14 +1251,14 @@ class TestUiRedesign030(unittest.TestCase):
         self.assertIn("minmax(min(190px, 100%), 1fr)", self.ui)
         self.assertIn("#bonus-buttons { display:contents; }", self.ui)
         self.assertIn("height:var(--btn-h)", self.ui)
-        self.assertIn(".stat-grid { display:grid;",
+        self.assertIn(".overview-grid { display:grid;",
                       self.ui)
         self.assertIn("grid-template-columns:repeat(2, minmax(0, 1fr));",
                       self.ui)
         self.assertIn(".form-grid { display:grid;",
                       self.ui)
         self.assertIn('class="group-label">Thưởng thêm giờ', self.ui)
-        self.assertIn('class="group-label">Điều khiển', self.ui)
+        self.assertIn('class="group-label">Chế độ xem', self.ui)
         self.assertIn('class="group-label">Đặt lại', self.ui)
         # No emoji button labels (uneven rendering on TV).
         for emoji in ("🔓", "➕", "↩", "🧹", "👔", "🔒", "💾"):
@@ -1756,8 +1756,8 @@ class TestLightPanel070(unittest.TestCase):
                      "--border:#e5ded2", "--fg:#14213d",
                      "--muted:#5b6472", "--teal:#0f766e",
                      "button.primary { background:var(--teal);",
-                     "button.danger { border-color:#e5b4ae;",
-                     "#panel-pill { background:#ece7dd;",
+                     "button.danger { border-color:var(--danger-border);",
+                     "#panel-pill { background:var(--pill-bg);",
                      "button:focus { outline:none; background:#f7d774;"):
             self.assertIn(frag, self.ui)
         # Decor sun/waves only on the lock screen, not the panel.
@@ -1790,3 +1790,70 @@ class TestLightPanel070(unittest.TestCase):
                      'action("update_settings"',
                      'id="btn-save-settings" class="primary"'):
             self.assertIn(frag, self.ui)
+
+
+class TestHaThemePanel071(unittest.TestCase):
+    """v0.7.1: panel follows the HA theme; layout zones; fallback
+    light on the TV page; lock screen untouched. Interface only."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.ui = (Path(__file__).resolve().parents[1] / "app" / "ui.html") \
+            .read_text(encoding="utf-8")
+
+    def test_reads_theme_vars_from_parent(self):
+        # CSS variables do not cross the ingress iframe, so the panel
+        # reads the classic HA variables from the same-origin parent:
+        # home-assistant root first, then body, then html.
+        for frag in ('"--primary-background-color", "--bg"',
+                     '"--card-background-color", "--surface"',
+                     '"--secondary-background-color", "--surface2"',
+                     '"--primary-text-color", "--fg"',
+                     '"--secondary-text-color", "--muted"',
+                     '"--divider-color", "--border"',
+                     '"--primary-color", "--primary"',
+                     'doc.querySelector("home-assistant")',
+                     "window.parent.getComputedStyle",
+                     "window.parent === window",
+                     "MutationObserver",
+                     "dataset.haTheme"):
+            self.assertIn(frag, self.ui)
+        # var(--ha-...) references resolve against the parent, and a
+        # cross-origin/no-parent failure keeps the light fallback.
+        self.assertIn("function resolve(styles, value, depth)", self.ui)
+        self.assertIn("catch (e)", self.ui)
+        self.assertIn("--bg:#faf6ef", self.ui)  # TV/LAN fallback
+        # Dark HA theme brightens accent text; yellow focus stays.
+        self.assertIn('"#5eead4"', self.ui)
+        self.assertIn("button:focus { outline:none; background:#f7d774;",
+                      self.ui)
+        # Lock screen stays blue, PIN heading explicitly white so a
+        # light HA theme cannot wash it out on the navy card.
+        self.assertIn("background:linear-gradient(160deg, #0b3d91",
+                      self.ui)
+        self.assertIn("body.lock-layout #pin-view h2 { margin:0; "
+                      "font-size:31px; color:#fff; }", self.ui)
+
+    def test_zone_layout(self):
+        for frag in ('class="card overview-card"',
+                     'class="overview-grid"',
+                     'class="overview-zone"',
+                     'class="overview-zone stat"',
+                     'class="panel-columns"',
+                     'class="aux-grid"',
+                     "<h2>Điều khiển</h2>",
+                     ".overview-zone + .overview-zone { border-left:",
+                     "@media (max-width:980px)",
+                     "@media (max-width:760px)",
+                     "grid-template-columns:minmax(0, 1fr);"):
+            self.assertIn(frag, self.ui)
+        # Control card before settings card; aux cards after both.
+        self.assertLess(self.ui.index("<h2>Điều khiển</h2>"),
+                        self.ui.index("<h2>Cài đặt</h2>"))
+        self.assertLess(self.ui.index("<h2>Cài đặt</h2>"),
+                        self.ui.index('id="ssap-card"'))
+        # Every control kept exactly once.
+        for id_ in ("btn-unlock", "btn-parent", "btn-lock",
+                    "btn-save-settings", "btn-set-pin",
+                    "stat-session", "stat-day", "status-detail"):
+            self.assertEqual(self.ui.count(f'id="{id_}"'), 1, id_)

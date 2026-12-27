@@ -112,7 +112,7 @@ thì dừng, không cuộn tròn; mọi nút nền đặc phân biệt cụm b�
 nút chưa dùng được (`aria-disabled`) vẫn chọn được bằng mũi tên và
 báo lý do khi bấm. Icon
 add-on: upload tay `icon.png` (256×256) + `logo.png` (512×256) vào
-thư mục `tv_guard/` trên GitHub web rồi Check for updates trong HA. Từ 0.7.0 bảng điều khiển sáng nhẹ (nền kem, thẻ trắng viền mảnh, chữ navy, teal, nút outline + nút chính teal, vàng chỉ ở nút đang chọn trên TV), màn hình khóa giữ phong cách xanh 0.5.0; thẻ tổng quan Còn trong phiên/Còn hôm nay đếm ngược kèm thanh tiến trình, pill trạng thái góc phải, panel điện thoại không tràn ngang. Thưởng/Xem 2 giờ/mở khóa khi đang khóa sẽ tắt mute và quay
+thư mục `tv_guard/` trên GitHub web rồi Check for updates trong HA. Từ 0.7.1 panel trong HA theo theme Home Assistant (đọc biến theme từ trang HA cha cùng origin vì biến CSS không tự qua iframe ingress; sáng/tối theo HA), trang TV giữ nền sáng nhẹ; teal, nút outline + nút chính teal, vàng chỉ ở nút đang chọn trên TV, màn hình khóa giữ phong cách xanh 0.5.0. Thẻ tổng quan ba vùng trạng thái/Còn trong phiên/Còn hôm nay đếm ngược kèm thanh tiến trình, Điều khiển | Cài đặt hai cột màn rộng, điện thoại một cột không tràn ngang, pill trạng thái góc phải. Thưởng/Xem 2 giờ/mở khóa khi đang khóa sẽ tắt mute và quay
 lại app đang xem trước đó.
 
 ### Hạn mức phiên và ngưỡng nghỉ — đánh đổi cần biết
