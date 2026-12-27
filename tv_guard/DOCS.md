@@ -1,0 +1,41 @@
+# TV Guard — Hướng dẫn vận hành
+
+## Cách hoạt động
+
+Add-on poll entity TV mỗi 5 giây qua HA API, đọc `app_id`/`source` của app
+đang mở. Phút xem tích lũy khi TV bật và app/nguồn không nằm trong danh sách
+loại trừ. Hết hạn mức hoặc vào giờ ngủ: add-on ra lệnh TV mở trình duyệt tới
+trang khóa `http://<ha_lan_host>:8765/lock`, tắt tiếng, và kéo TV về trang
+khóa nếu trẻ chuyển sang app khác. Trạng thái lưu trong `/data/state.json`
+(ghi nguyên tử), reset phút xem lúc 00:00 giờ Asia/Saigon.
+
+## Options
+
+| Option | Ý nghĩa |
+| --- | --- |
+| `tv_entity` | Entity `media_player` của TV LG (tích hợp LG webOS TV). |
+| `ha_lan_host` | IP LAN của máy HA, TV dùng để mở trang khóa. Bắt buộc điền. |
+| `api_secret` | Bí mật cho scripts HA gọi `/api/action` (header `X-Api-Secret`). Để trống = tắt đường này. |
+| `launch_mode` | `launcher_launch` (mặc định) hoặc `launcher_open` nếu TV không mở trang khóa. |
+
+## PIN
+
+- Đặt lần đầu trong panel TV Guard của HA (ingress, đã đăng nhập HA).
+- Từ TV: nhập PIN mới vào được cài đặt/mở khóa. Đổi PIN từ TV cần PIN hiện tại;
+  panel HA được đặt lại PIN không cần PIN cũ.
+- Sai 3 lần: khóa nhập 5 phút. Phiên đăng nhập trên TV hết hạn sau 10 phút
+  không thao tác.
+- Quên PIN: mở panel HA → mục Đổi mã PIN → đặt PIN mới.
+
+## Cài đặt trong giao diện
+
+Hạn mức ngày thường/cuối tuần (phút), bật/tắt giờ ngủ + khung giờ,
+danh sách app loại trừ (theo `app_id`, vd `com.webos.app.browser`) và
+nguồn loại trừ (vd `HDMI 2`). Xem `app_id` thật của từng app ở
+`sensor.tv_guard_current_app` khi đang mở app đó.
+
+## Lưu ý
+
+- Cổng 8765 chỉ trong LAN, không mở ra internet.
+- Tắt Guard (nút Bật/tắt Guard) khi chạy giả lập có người xem TV lúc vắng nhà.
+- Add-on không root TV, không cài gì lên TV; chỉ dùng LG Connect Apps qua HA.

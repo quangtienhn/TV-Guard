@@ -1,0 +1,41 @@
+type: vertical-stack
+cards:
+  - type: entities
+    title: 🛡️ TV Guard
+    entities:
+      - entity: sensor.tv_guard_used_minutes
+        name: Đã xem hôm nay
+      - entity: sensor.tv_guard_remaining_minutes
+        name: Còn lại
+      - entity: sensor.tv_guard_current_app
+        name: App đang xem
+      - entity: binary_sensor.tv_guard_locked
+        name: Đang khóa
+      - entity: binary_sensor.tv_guard_parent_mode
+        name: Chế độ bố mẹ
+  - type: horizontal-stack
+    cards:
+      - type: button
+        name: "+15 phút"
+        icon: mdi:timer-plus-outline
+        tap_action:
+          action: perform-action
+          perform_action: script.tv_guard_bonus_15
+      - type: button
+        name: Bố mẹ 2 giờ
+        icon: mdi:account-supervisor
+        tap_action:
+          action: perform-action
+          perform_action: script.tv_guard_parent_2h
+      - type: button
+        name: Khóa ngay
+        icon: mdi:lock
+        tap_action:
+          action: perform-action
+          perform_action: script.tv_guard_lock
+      - type: button
+        name: Mở khóa
+        icon: mdi:lock-open-variant
+        tap_action:
+          action: perform-action
+          perform_action: script.tv_guard_unlock

@@ -1,0 +1,57 @@
+# TV Guard — package cho Home Assistant
+# Cách dùng:
+# 1. Chép file này vào thư mục packages của HA (tên file giữ gạch dưới tv_guard.yaml).
+# 2. Sửa CHANGE_ME_HA_IP thành IP LAN của máy HA (cùng IP đã điền ha_lan_host
+#    trong cấu hình add-on), vd 192.168.1.105.
+# 3. Thêm vào secrets.yaml:  tv_guard_api_secret: <chuỗi đã đặt ở option api_secret>
+#    (ghi nguyên giá trị, không bọc ngoặc kép quanh !secret ở dưới).
+
+rest_command:
+  tv_guard_action:
+    url: "http://CHANGE_ME_HA_IP:8765/api/action"
+    method: POST
+    headers:
+      X-Api-Secret: !secret tv_guard_api_secret
+      Content-Type: application/json
+    payload: '{"action": "{{ action }}"}'
+
+script:
+  tv_guard_bonus_15:
+    alias: "TV Guard: thưởng 15 phút"
+    icon: mdi:timer-plus-outline
+    sequence:
+      - action: rest_command.tv_guard_action
+        data:
+          action: bonus15
+
+  tv_guard_parent_2h:
+    alias: "TV Guard: bố mẹ xem 2 giờ"
+    icon: mdi:account-supervisor
+    sequence:
+      - action: rest_command.tv_guard_action
+        data:
+          action: parent2h
+
+  tv_guard_parent_off:
+    alias: "TV Guard: tắt chế độ bố mẹ"
+    icon: mdi:account-supervisor-outline
+    sequence:
+      - action: rest_command.tv_guard_action
+        data:
+          action: parent_off
+
+  tv_guard_lock:
+    alias: "TV Guard: khóa ngay"
+    icon: mdi:lock
+    sequence:
+      - action: rest_command.tv_guard_action
+        data:
+          action: lock
+
+  tv_guard_unlock:
+    alias: "TV Guard: mở khóa"
+    icon: mdi:lock-open-variant
+    sequence:
+      - action: rest_command.tv_guard_action
+        data:
+          action: unlock

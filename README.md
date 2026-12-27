@@ -1,0 +1,81 @@
+# 🛡️ TV Guard
+
+Giới hạn giờ xem **TV LG (webOS)** cho trẻ, chạy hoàn toàn trong nhà bằng
+**Home Assistant add-on** — không cloud, không trạm Android/Windows riêng.
+Chỉnh được **cả từ TV lẫn từ Home Assistant**, có **mã PIN** chống trẻ tự chỉnh.
+
+> EN summary: a local-first Home Assistant add-on that counts foreground-app
+> viewing time on an LG webOS TV, enforces weekday/weekend quotas and a
+> bedtime window, shows a full-screen red lock page on the TV, and lets
+> parents adjust settings from the TV (PIN-protected, verified server-side)
+> or from Home Assistant. No cloud, Python stdlib only.
+
+## Tính năng (v0.1.0)
+
+- Đếm phút xem theo app đang mở trên TV (qua entity `webostv` trong HA),
+  loại trừ được app/cổng HDMI (vd trình duyệt, HDMI cắm TVBox).
+- Hạn mức riêng **ngày thường / cuối tuần**, **giờ ngủ** (qua nửa đêm được),
+  tự reset lúc 00:00 (giờ Asia/Saigon).
+- Nhắc trên TV khi còn **10 phút** và **2 phút** (toast).
+- Hết giờ / tới giờ ngủ: TV tự mở **trang khóa đỏ toàn màn hình**, tắt tiếng;
+  trẻ thoát sang app khác sẽ bị **kéo về trang khóa** (watchdog).
+- **Thưởng +15 phút**, **chế độ bố mẹ xem 2 giờ** (không tính giờ, không khóa),
+  khóa ngay / mở khóa / bật-tắt Guard.
+- Chỉnh cài đặt từ **panel TV Guard trong sidebar HA** hoặc **ngay trên TV**
+  (nhập PIN bằng remote: phím số, mũi tên, OK).
+- Trạng thái mirror sang HA: `sensor.tv_guard_used_minutes`,
+  `sensor.tv_guard_remaining_minutes`, `sensor.tv_guard_current_app`,
+  `binary_sensor.tv_guard_locked`, `binary_sensor.tv_guard_parent_mode`.
+- Kèm package HA (`ha-package/`) với scripts + dashboard card để thao tác nhanh.
+
+## Bảo mật — đọc trước khi cài
+
+- PIN lưu dạng **hash PBKDF2-SHA256 + salt** trong `/data`, không lưu PIN gốc,
+  kiểm tra phía server. Sai PIN 3 lần bị khóa nhập 5 phút.
+- Panel trong HA (ingress) đã qua đăng nhập HA nên không hỏi PIN. Trang trên TV
+  qua cổng LAN **bắt buộc nhập PIN** mới vào được cài đặt.
+- ⚠️ **Cổng 8765 chỉ dùng trong mạng LAN nhà. Tuyệt đối không mở (port-forward)
+  ra internet.** Ai trong LAN cũng mở được trang khóa (nhưng không qua được PIN).
+- Mức bảo vệ là chống trẻ cầm remote tự chỉnh, không phải chống người lớn
+  rành mạng trong nhà.
+
+## Cài đặt
+
+1. HA → **Settings → Add-ons → Add-on Store → ⋮ → Repositories** → thêm:
+   `https://github.com/quangtienhn/TV-Guard`
+2. Cài add-on **TV Guard**, vào tab **Configuration** điền:
+   - `tv_entity`: entity TV LG của bạn (mặc định
+     `media_player.lg_webos_tv_65qned80sra_playing`).
+   - `ha_lan_host`: **IP LAN của máy HA** (vd `192.168.1.105`) — TV dùng địa chỉ
+     này để mở trang khóa. Để trống thì không khóa được bằng trang đỏ.
+   - `api_secret`: chuỗi bí mật tự đặt, để scripts HA gọi API add-on
+     (khớp với `tv_guard_api_secret` trong `secrets.yaml`).
+   - `launch_mode`: giữ `launcher_launch`; nếu TV không mở trang khóa,
+     thử `launcher_open`.
+3. Start add-on, mở **panel TV Guard** ở sidebar HA → **đặt mã PIN lần đầu**.
+4. (Tùy chọn) Chép `ha-package/tv_guard.yaml` vào thư mục packages của HA,
+   sửa IP HA trong các `rest_command`, thêm vào `secrets.yaml`:
+   `tv_guard_api_secret: <chuỗi đã đặt ở bước 2>`. Dán
+   `ha-package/dashboard-card.yaml` vào dashboard.
+
+Chi tiết vận hành: xem `tv_guard/DOCS.md`.
+
+## ⚠️ Trạng thái kiểm chứng
+
+v0.1.0 mới qua **unit test + smoke test local**, **chưa test trên HAOS/TV thật**.
+Checklist vòng test đầu tiên:
+
+- [ ] Add-on cài/start được trên HAOS, panel hiện trong sidebar, đặt được PIN.
+- [ ] `sensor.tv_guard_current_app` đổi đúng khi mở YouTube/Netflix/HDMI
+      (ghi lại `app_id` thật của từng app để điền danh sách loại trừ).
+- [ ] Hạn mức đặt nhỏ (vd 2 phút) → toast nhắc, hết giờ TV mở trang khóa đỏ
+      toàn màn hình (browser có sạch thanh địa chỉ không?).
+- [ ] Đang khóa mà bấm Home/mở YouTube → bị kéo về trang khóa trong vài giây.
+- [ ] Trên trang khóa: phím số nhập PIN, mũi tên + OK điều hướng được,
+      PIN đúng mở được cài đặt, sai 3 lần bị khóa nhập.
+- [ ] Thưởng +15 / bố mẹ 2 giờ / tắt Guard từ panel và từ dashboard card.
+- [ ] Tắt Guard trước khi chạy chế độ vắng nhà giả lập TV (tránh đánh nhau).
+
+## Giấy phép
+
+MIT — xem `LICENSE`.

@@ -1,0 +1,169 @@
+import sys
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
+import guard  # noqa: E402
+
+TZ = timezone(timedelta(hours=7), "Asia/Saigon")
+
+
+def at(day, hh, mm=0):
+    # 2026-12-28 is a Monday; 2026-12-26/27 are Sat/Sun.
+    return datetime(2026, 12, day, hh, mm, tzinfo=TZ)
+
+
+def fresh(day=28):
+    return dict(guard.DEFAULT_SETTINGS), guard.default_state(at(day, 8).date())
+
+
+class TestCounting(unittest.TestCase):
+    def test_counts_foreground_app(self):
+        s, st = fresh()
+        guard.tick(s, st, at(28, 10), "playing", "youtube.leanback.v4", "", 60)
+        self.assertEqual(st["used_seconds"], 60)
+
+    def test_excluded_app_and_source_not_counted(self):
+        s, st = fresh()
+        guard.tick(s, st, at(28, 10), "playing", "com.webos.app.browser", "", 60)
+        s["excluded_sources"] = ["HDMI 2"]
+        guard.tick(s, st, at(28, 10), "playing", "com.webos.app.hdmi2", "HDMI 2", 60)
+        self.assertEqual(st["used_seconds"], 0)
+
+    def test_tv_off_not_counted(self):
+        s, st = fresh()
+        guard.tick(s, st, at(28, 10), "off", "youtube.leanback.v4", "", 60)
+        guard.tick(s, st, at(28, 10), "unavailable", "", "", 60)
+        self.assertEqual(st["used_seconds"], 0)
+
+    def test_weekday_vs_weekend_limit(self):
+        s, st = fresh()
+        self.assertEqual(guard.limit_minutes(s, at(28, 10).date()), 60)   # Mon
+        self.assertEqual(guard.limit_minutes(s, at(26, 10).date()), 120)  # Sat
+        self.assertEqual(guard.limit_minutes(s, at(27, 10).date()), 120)  # Sun
+
+
+class TestLocking(unittest.TestCase):
+    def test_quota_lock_and_enforce(self):
+        s, st = fresh()
+        st["used_seconds"] = 60 * 60
+        actions = guard.tick(s, st, at(28, 10), "playing", "youtube.leanback.v4", "", 5)
+        self.assertIn("lock", actions)
+        self.assertTrue(st["locked"])
+        # Escaping to a counted app while locked triggers enforcement.
+        actions = guard.tick(s, st, at(28, 10, 1), "playing", "netflix", "", 5)
+        self.assertIn("enforce_lock", actions)
+        # Sitting on the lock page (browser) does not.
+        actions = guard.tick(s, st, at(28, 10, 2), "playing",
+                             "com.webos.app.browser", "", 5)
+        self.assertNotIn("enforce_lock", actions)
+
+    def test_warnings_at_10_and_2(self):
+        s, st = fresh()
+        st["used_seconds"] = 50 * 60
+        self.assertIn("warn10", guard.tick(
+            s, st, at(28, 10), "playing", "youtube.leanback.v4", "", 0))
+        st["used_seconds"] = 58 * 60
+        self.assertIn("warn2", guard.tick(
+            s, st, at(28, 10, 1), "playing", "youtube.leanback.v4", "", 0))
+        # Not repeated.
+        self.assertNotIn("warn2", guard.tick(
+            s, st, at(28, 10, 2), "playing", "youtube.leanback.v4", "", 0))
+
+    def test_sleep_window_crossing_midnight(self):
+        self.assertTrue(guard.in_sleep_window(at(28, 21, 30), "21:00", "07:00"))
+        self.assertTrue(guard.in_sleep_window(at(28, 2, 0), "21:00", "07:00"))
+        self.assertFalse(guard.in_sleep_window(at(28, 12, 0), "21:00", "07:00"))
+        self.assertFalse(guard.in_sleep_window(at(28, 7, 0), "21:00", "07:00"))
+
+    def test_sleep_locks_and_morning_unlocks(self):
+        s, st = fresh()
+        actions = guard.tick(s, st, at(28, 21, 30), "playing", "netflix", "", 5)
+        self.assertIn("lock", actions)
+        self.assertEqual(st["lock_reason"], "sleep")
+        actions = guard.tick(s, st, at(29, 8), "playing", "netflix", "", 5)
+        self.assertIn("unlock", actions)
+
+    def test_no_lock_launch_when_tv_off(self):
+        s, st = fresh()
+        actions = guard.tick(s, st, at(28, 22), "off", "", "", 5)
+        self.assertNotIn("lock", actions)
+        self.assertFalse(st["locked"])
+
+    def test_bonus_unlocks_quota(self):
+        s, st = fresh()
+        st["used_seconds"] = 60 * 60
+        guard.tick(s, st, at(28, 10), "playing", "netflix", "", 5)
+        self.assertTrue(st["locked"])
+        guard.add_bonus(st, 15)
+        self.assertFalse(st["locked"])
+        self.assertAlmostEqual(
+            guard.remaining_minutes(s, st, at(28, 10).date()), 15 - 5 / 60)
+
+    def test_parent_mode_no_count_no_lock(self):
+        s, st = fresh()
+        st["used_seconds"] = 60 * 60
+        guard.start_parent_mode(st, at(28, 22).timestamp(), 2.0)
+        actions = guard.tick(s, st, at(28, 22, 30), "playing", "netflix", "", 300)
+        self.assertEqual(actions, [])
+        self.assertEqual(st["used_seconds"], 60 * 60)
+        self.assertFalse(st["locked"])
+
+    def test_disabled_unlocks_and_stops_counting(self):
+        s, st = fresh()
+        guard.manual_lock(st)
+        s["enabled"] = False
+        actions = guard.tick(s, st, at(28, 10), "playing", "netflix", "", 60)
+        self.assertIn("unlock", actions)
+        self.assertEqual(st["used_seconds"], 0)
+
+    def test_daily_rollover_resets(self):
+        s, st = fresh()
+        st["used_seconds"] = 3600
+        st["bonus_minutes"] = 15
+        guard.manual_lock(st)
+        st["lock_reason"] = "quota"
+        guard.tick(s, st, at(29, 8), "off", "", "", 0)
+        self.assertEqual(st["used_seconds"], 0)
+        self.assertEqual(st["bonus_minutes"], 0)
+        self.assertFalse(st["locked"])
+
+
+class TestPinAndSessions(unittest.TestCase):
+    def test_pin_hash_and_verify(self):
+        stored = guard.hash_pin("1234")
+        self.assertNotIn("1234", stored["hash"])
+        self.assertTrue(guard.verify_pin("1234", stored))
+        self.assertFalse(guard.verify_pin("9999", stored))
+        self.assertFalse(guard.verify_pin("1234", None))
+
+    def test_pin_lockout_after_3_wrong(self):
+        _, st = fresh()
+        st["pin"] = guard.hash_pin("1234")
+        now = 1_000_000.0
+        self.assertEqual(guard.check_pin(st, "0000", now), "wrong")
+        self.assertEqual(guard.check_pin(st, "0000", now), "wrong")
+        self.assertEqual(guard.check_pin(st, "0000", now), "locked_out")
+        # Even the correct PIN is refused during lockout.
+        self.assertEqual(guard.check_pin(st, "1234", now + 60), "locked_out")
+        self.assertEqual(
+            guard.check_pin(st, "1234", now + guard.PIN_LOCKOUT_SECONDS + 1), "ok")
+
+    def test_pin_not_set(self):
+        _, st = fresh()
+        self.assertEqual(guard.check_pin(st, "1234", 0), "not_set")
+
+    def test_session_idle_expiry(self):
+        sessions = guard.Sessions(idle_seconds=600)
+        token = sessions.create(now_epoch=1000)
+        self.assertTrue(sessions.valid(token, now_epoch=1500))
+        # Touching at 1500 extends the idle window.
+        self.assertTrue(sessions.valid(token, now_epoch=2000))
+        self.assertFalse(sessions.valid(token, now_epoch=2700))
+        self.assertFalse(sessions.valid("bogus", now_epoch=1000))
+        self.assertFalse(sessions.valid(None, now_epoch=1000))
+
+
+if __name__ == "__main__":
+    unittest.main()

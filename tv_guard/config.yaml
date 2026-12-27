@@ -1,0 +1,31 @@
+name: TV Guard
+version: "0.1.0"
+slug: tv_guard
+description: Giới hạn giờ xem TV LG (webOS) cho trẻ, chỉnh từ TV (PIN) và Home Assistant
+url: https://github.com/quangtienhn/TV-Guard
+arch:
+  - aarch64
+  - amd64
+  - armv7
+init: false
+startup: application
+boot: auto
+ingress: true
+ingress_port: 8765
+panel_icon: mdi:television-guide
+panel_title: TV Guard
+homeassistant_api: true
+ports:
+  8765/tcp: 8765
+ports_description:
+  8765/tcp: Trang khóa/cài đặt cho TV truy cập trong mạng LAN (không mở ra internet)
+options:
+  tv_entity: media_player.lg_webos_tv_65qned80sra_playing
+  ha_lan_host: ""
+  api_secret: ""
+  launch_mode: launcher_launch
+schema:
+  tv_entity: str
+  ha_lan_host: str
+  api_secret: password
+  launch_mode: list(launcher_launch|launcher_open)

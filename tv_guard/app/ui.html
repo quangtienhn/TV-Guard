@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TV Guard</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: sans-serif; background:#101418; color:#f2f5f7;
+         font-size:24px; }
+  body.locked { background:#8f0f0f; }
+  main { max-width:1100px; margin:0 auto; padding:32px; }
+  h1 { font-size:52px; margin:0 0 8px; }
+  h2 { font-size:32px; margin:32px 0 12px; }
+  .big { font-size:40px; font-weight:700; }
+  .muted { color:#b9c4cc; }
+  body.locked .muted { color:#ffd9d9; }
+  .card { background:rgba(255,255,255,.08); border-radius:16px; padding:24px;
+          margin:16px 0; }
+  button, input, select { font-size:26px; padding:14px 22px; margin:6px;
+    border-radius:12px; border:3px solid transparent; }
+  button { background:#1f6feb; color:#fff; cursor:pointer; }
+  button.secondary { background:#39434c; }
+  button.danger { background:#c62828; }
+  button:focus, input:focus, select:focus {
+    outline:none; border-color:#ffd54f; box-shadow:0 0 0 4px rgba(255,213,79,.5); }
+  label { display:block; margin:14px 0 4px; }
+  input[type=number], input[type=time], input[type=text], input[type=password] {
+    background:#fff; color:#111; width:260px; }
+  input[type=text].wide { width:640px; max-width:90%; }
+  .pin-display { font-size:56px; letter-spacing:18px; min-height:72px; }
+  .hidden { display:none; }
+  #msg { min-height:36px; color:#ffd54f; font-weight:700; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">🛡️ TV Guard</h1>
+  <div id="msg"></div>
+
+  <section id="lock-view" class="hidden">
+    <p class="big" id="lock-message">Đã hết giờ xem TV hôm nay rồi!</p>
+    <p class="muted">Các con nghỉ mắt một chút nhé. Bố mẹ bấm nút dưới đây và nhập PIN để mở.</p>
+    <button id="btn-show-pin">🔓 Bố mẹ mở khóa</button>
+  </section>
+
+  <section id="pin-view" class="hidden card">
+    <h2>Nhập mã PIN của bố mẹ</h2>
+    <div class="pin-display" id="pin-display">····</div>
+    <div id="pin-pad"></div>
+    <button class="secondary" id="pin-clear">Xóa</button>
+    <button id="pin-submit">Mở</button>
+  </section>
+
+  <section id="main-view" class="hidden">
+    <div class="card">
+      <div class="big" id="status-line">Đang tải…</div>
+      <div class="muted" id="status-detail"></div>
+      <div>
+        <button id="btn-bonus">➕ Thưởng 15 phút</button>
+        <button id="btn-parent">👔 Bố mẹ xem 2 giờ</button>
+        <button id="btn-parent-off" class="secondary">Tắt chế độ bố mẹ</button>
+        <button id="btn-lock" class="danger">🔒 Khóa ngay</button>
+        <button id="btn-unlock" class="secondary">Mở khóa</button>
+        <button id="btn-enabled" class="secondary">Bật/tắt Guard</button>
+      </div>
+    </div>
+
+    <div class="card" id="pin-setup">
+      <h2 id="pin-setup-title">Đặt mã PIN</h2>
+      <label>PIN hiện tại (chỉ cần khi đổi PIN từ TV)
+        <input type="password" id="pin-current" inputmode="numeric"></label>
+      <label>PIN mới (4–8 chữ số)
+        <input type="password" id="pin-new" inputmode="numeric"></label>
+      <button id="btn-set-pin">Lưu PIN</button>
+    </div>
+
+    <div class="card">
+      <h2>Cài đặt</h2>
+      <label>Hạn mức ngày thường (phút)
+        <input type="number" id="set-weekday" min="0" max="1440"></label>
+      <label>Hạn mức cuối tuần (phút)
+        <input type="number" id="set-weekend" min="0" max="1440"></label>
+      <label><input type="checkbox" id="set-sleep-enabled"> Bật giờ ngủ</label>
+      <label>Giờ ngủ bắt đầu <input type="time" id="set-sleep-start"></label>
+      <label>Giờ ngủ kết thúc <input type="time" id="set-sleep-end"></label>
+      <label>App loại trừ (app_id, cách nhau dấu phẩy)
+        <input type="text" class="wide" id="set-excluded-apps"></label>
+      <label>Cổng/nguồn loại trừ (cách nhau dấu phẩy, vd HDMI 2)
+        <input type="text" class="wide" id="set-excluded-sources"></label>
+      <div>
+        <button id="btn-save-settings">💾 Lưu cài đặt</button>
+        <button id="btn-reset-usage" class="secondary">Đặt lại phút đã xem hôm nay</button>
+      </div>
+    </div>
+  </section>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const isLockPage = location.pathname === "/lock";
+let pin = "";
+let lastStatus = null;
+
+function show(id, visible) { $(id).classList.toggle("hidden", !visible); }
+function message(text) { $("msg").textContent = text || ""; }
+
+async function api(path, body) {
+  const resp = await fetch(path, {
+    method: body ? "POST" : "GET",
+    headers: {"Content-Type": "application/json"},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  return {status: resp.status, data: await resp.json().catch(() => ({}))};
+}
+
+async function refresh() {
+  const {data} = await api("/api/status");
+  lastStatus = data;
+  document.body.classList.toggle("locked", !!data.locked);
+  const lockText = data.lock_reason === "sleep"
+    ? "Đến giờ đi ngủ rồi con!" : "Đã hết giờ xem TV hôm nay rồi!";
+  $("lock-message").textContent = lockText;
+  show("lock-view", data.locked && !data.authed);
+  show("pin-view", !data.authed && (!data.locked || pinPadOpen));
+  show("main-view", !!data.authed);
+  if (!data.pin_set && !data.ingress) {
+    message("Chưa đặt PIN. Mở panel TV Guard trong Home Assistant để đặt PIN lần đầu.");
+  }
+  if (data.authed) {
+    $("status-line").textContent =
+      `Đã xem ${data.used_minutes} / ${data.limit_minutes} phút · còn ${Math.max(0, data.remaining_minutes)} phút`;
+    $("status-detail").textContent =
+      `App đang xem: ${data.current_app || "—"} · Nguồn: ${data.current_source || "—"}` +
+      (data.parent_mode ? " · Đang chế độ bố mẹ" : "") +
+      (data.locked ? " · ĐANG KHÓA" : "") +
+      (data.enabled ? "" : " · Guard đang TẮT");
+    $("btn-enabled").textContent = data.enabled ? "Tắt Guard" : "Bật Guard";
+    $("pin-setup-title").textContent = data.pin_set ? "Đổi mã PIN" : "Đặt mã PIN lần đầu";
+    if (data.settings && document.activeElement.tagName !== "INPUT") {
+      $("set-weekday").value = data.settings.weekday_limit_minutes;
+      $("set-weekend").value = data.settings.weekend_limit_minutes;
+      $("set-sleep-enabled").checked = !!data.settings.sleep_enabled;
+      $("set-sleep-start").value = data.settings.sleep_start;
+      $("set-sleep-end").value = data.settings.sleep_end;
+      $("set-excluded-apps").value = (data.settings.excluded_apps || []).join(", ");
+      $("set-excluded-sources").value = (data.settings.excluded_sources || []).join(", ");
+    }
+  }
+}
+
+let pinPadOpen = !isLockPage;
+$("btn-show-pin").onclick = () => { pinPadOpen = true; refresh(); focusFirst(); };
+
+const pad = $("pin-pad");
+for (const d of "1234567890") {
+  const b = document.createElement("button");
+  b.textContent = d; b.className = "secondary";
+  b.onclick = () => pressDigit(d);
+  pad.appendChild(b);
+}
+function pressDigit(d) {
+  if (pin.length < 8) pin += d;
+  $("pin-display").textContent = "●".repeat(pin.length) || "····";
+}
+$("pin-clear").onclick = () => { pin = ""; $("pin-display").textContent = "····"; };
+$("pin-submit").onclick = submitPin;
+async function submitPin() {
+  const {status, data} = await api("/api/pin", {pin});
+  pin = ""; $("pin-display").textContent = "····";
+  message(status === 200 ? "" : (data.message || "Không mở được."));
+  await refresh(); focusFirst();
+}
+
+async function action(name, extra) {
+  const {status, data} = await api("/api/action", Object.assign({action: name}, extra || {}));
+  message(status === 200 ? "Đã lưu." : (data.error || "Lỗi."));
+  await refresh();
+}
+$("btn-bonus").onclick = () => action("bonus15");
+$("btn-parent").onclick = () => action("parent2h");
+$("btn-parent-off").onclick = () => action("parent_off");
+$("btn-lock").onclick = () => action("lock");
+$("btn-unlock").onclick = () => action("unlock");
+$("btn-enabled").onclick = () =>
+  action("set_enabled", {enabled: !(lastStatus && lastStatus.enabled)});
+$("btn-reset-usage").onclick = () => action("reset_usage");
+$("btn-set-pin").onclick = () => action("set_pin", {
+  current_pin: $("pin-current").value, new_pin: $("pin-new").value});
+$("btn-save-settings").onclick = () => action("update_settings", {settings: {
+  weekday_limit_minutes: Number($("set-weekday").value),
+  weekend_limit_minutes: Number($("set-weekend").value),
+  sleep_enabled: $("set-sleep-enabled").checked,
+  sleep_start: $("set-sleep-start").value,
+  sleep_end: $("set-sleep-end").value,
+  excluded_apps: $("set-excluded-apps").value.split(",").map(s => s.trim()).filter(Boolean),
+  excluded_sources: $("set-excluded-sources").value.split(",").map(s => s.trim()).filter(Boolean),
+}});
+
+// Remote navigation: arrows move focus, digits type the PIN, OK = click.
+function focusables() {
+  return [...document.querySelectorAll("button, input")]
+    .filter(el => el.offsetParent !== null);
+}
+function focusFirst() { const f = focusables(); if (f.length) f[0].focus(); }
+document.addEventListener("keydown", ev => {
+  const items = focusables();
+  const idx = items.indexOf(document.activeElement);
+  if (["ArrowDown", "ArrowRight"].includes(ev.key)) {
+    ev.preventDefault();
+    (items[idx + 1] || items[0] || {}).focus?.();
+  } else if (["ArrowUp", "ArrowLeft"].includes(ev.key)) {
+    ev.preventDefault();
+    (items[idx - 1] || items[items.length - 1] || {}).focus?.();
+  } else if (/^[0-9]$/.test(ev.key) && !$("pin-view").classList.contains("hidden")
+             && document.activeElement.tagName !== "INPUT") {
+    pressDigit(ev.key);
+  } else if (ev.key === "Enter" && !$("pin-view").classList.contains("hidden")
+             && document.activeElement.tagName !== "BUTTON") {
+    submitPin();
+  }
+});
+
+refresh().then(focusFirst);
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>

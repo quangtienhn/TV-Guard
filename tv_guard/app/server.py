@@ -1,0 +1,401 @@
+"""TV Guard add-on server: engine + HTTP UI/API. Python stdlib only.
+
+Runs as a Home Assistant add-on (ingress panel + LAN port for the TV) and
+standalone for local smoke tests (TV_GUARD_NO_HA=1).
+"""
+from __future__ import annotations
+
+import json
+import os
+import threading
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import guard
+
+TZ = timezone(timedelta(hours=7), "Asia/Saigon")  # VN: UTC+7, no DST; Alpine has no tzdata
+DATA_DIR = Path(os.environ.get("TV_GUARD_DATA_DIR", "/data"))
+PORT = int(os.environ.get("TV_GUARD_PORT", "8765"))
+POLL_SECONDS = 5
+APP_DIR = Path(__file__).resolve().parent
+
+DEFAULT_OPTIONS = {
+    "tv_entity": "media_player.lg_webos_tv_65qned80sra_playing",
+    "ha_lan_host": "",
+    "api_secret": "",
+    "launch_mode": "launcher_launch",
+}
+
+
+def load_options() -> dict:
+    options = dict(DEFAULT_OPTIONS)
+    path = DATA_DIR / "options.json"
+    if path.exists():
+        try:
+            options.update(json.loads(path.read_text(encoding="utf-8")))
+        except (ValueError, OSError) as exc:
+            print(f"[tv_guard] cannot read options.json: {exc}", flush=True)
+    if os.environ.get("TV_GUARD_TV_ENTITY"):
+        options["tv_entity"] = os.environ["TV_GUARD_TV_ENTITY"]
+    return options
+
+
+class Store:
+    """Settings + state persisted atomically in /data/state.json."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.path = DATA_DIR / "state.json"
+        self.settings = dict(guard.DEFAULT_SETTINGS)
+        self.state = guard.default_state(datetime.now(TZ).date())
+        if self.path.exists():
+            try:
+                saved = json.loads(self.path.read_text(encoding="utf-8"))
+                self.settings.update(saved.get("settings", {}))
+                self.state.update(saved.get("state", {}))
+            except (ValueError, OSError) as exc:
+                print(f"[tv_guard] cannot read state.json: {exc}", flush=True)
+
+    def save(self):
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(
+            {"settings": self.settings, "state": self.state},
+            ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(self.path)
+
+
+class HaClient:
+    """Minimal HA Core API client via the Supervisor proxy."""
+
+    def __init__(self):
+        self.base = os.environ.get("TV_GUARD_HA_API", "http://supervisor/core/api")
+        self.token = os.environ.get("SUPERVISOR_TOKEN", "")
+        self.enabled = os.environ.get("TV_GUARD_NO_HA") != "1" and bool(self.token)
+
+    def _request(self, method: str, path: str, payload: dict | None = None):
+        if not self.enabled:
+            return None
+        req = urllib.request.Request(
+            self.base + path, method=method,
+            data=json.dumps(payload).encode() if payload is not None else None,
+            headers={"Authorization": f"Bearer {self.token}",
+                     "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                body = resp.read().decode()
+                return json.loads(body) if body else {}
+        except (urllib.error.URLError, ValueError, TimeoutError) as exc:
+            print(f"[tv_guard] HA API {method} {path} failed: {exc}", flush=True)
+            return None
+
+    def get_state(self, entity_id: str):
+        return self._request("GET", f"/states/{entity_id}")
+
+    def call_service(self, domain: str, service: str, data: dict):
+        return self._request("POST", f"/services/{domain}/{service}", data)
+
+    def set_state(self, entity_id: str, state: str, attributes: dict):
+        return self._request("POST", f"/states/{entity_id}",
+                             {"state": state, "attributes": attributes})
+
+
+class Engine:
+    def __init__(self, store: Store, ha: HaClient, options: dict):
+        self.store = store
+        self.ha = ha
+        self.options = options
+        self._last_poll = time.monotonic()
+        self._last_enforce = 0.0
+        self._last_mirror = ""
+
+    # -- TV actions ------------------------------------------------------
+    def _webostv(self, command: str, payload: dict):
+        self.ha.call_service("webostv", "command", {
+            "entity_id": self.options["tv_entity"],
+            "command": command, "payload": payload})
+
+    def toast(self, message: str):
+        self._webostv("system.notifications/createToast", {"message": message})
+
+    def lock_url(self) -> str:
+        host = (self.options.get("ha_lan_host") or "").strip()
+        return f"http://{host}:{PORT}/lock" if host else ""
+
+    def show_lock_page(self):
+        url = self.lock_url()
+        if not url:
+            print("[tv_guard] ha_lan_host empty: cannot launch lock page", flush=True)
+            self.toast("Đã hết giờ xem TV hôm nay rồi con!")
+            return
+        if self.options.get("launch_mode") == "launcher_open":
+            self._webostv("system.launcher/open", {"target": url})
+        else:
+            self._webostv("system.launcher/launch",
+                          {"id": "com.webos.app.browser", "target": url})
+        self.ha.call_service("media_player", "volume_mute", {
+            "entity_id": self.options["tv_entity"], "is_volume_muted": True})
+
+    # -- main loop --------------------------------------------------------
+    def run(self):
+        while True:
+            try:
+                self.poll_once()
+            except Exception as exc:  # keep the guard alive
+                print(f"[tv_guard] poll error: {exc}", flush=True)
+            time.sleep(POLL_SECONDS)
+
+    def poll_once(self):
+        now_mono = time.monotonic()
+        elapsed = min(now_mono - self._last_poll, POLL_SECONDS * 3)
+        self._last_poll = now_mono
+        tv = self.ha.get_state(self.options["tv_entity"]) or {}
+        attrs = tv.get("attributes", {}) if isinstance(tv, dict) else {}
+        tv_state = tv.get("state", "unavailable") if isinstance(tv, dict) else "unavailable"
+        app_id = attrs.get("app_id") or ""
+        source = attrs.get("source") or ""
+        now = datetime.now(TZ)
+        with self.store.lock:
+            actions = guard.tick(self.store.settings, self.store.state, now,
+                                 tv_state, app_id, source, elapsed)
+            self.store.save()
+        for action in actions:
+            if action == "warn10":
+                self.toast("Còn 10 phút xem TV nữa thôi con nhé!")
+            elif action == "warn2":
+                self.toast("Còn 2 phút nữa là hết giờ xem TV!")
+            elif action == "lock":
+                self.show_lock_page()
+            elif action == "enforce_lock":
+                if now_mono - self._last_enforce >= POLL_SECONDS:
+                    self._last_enforce = now_mono
+                    self.show_lock_page()
+        self.mirror(now)
+
+    def mirror(self, now: datetime):
+        with self.store.lock:
+            s, st = self.store.settings, self.store.state
+            used = round(float(st["used_seconds"]) / 60.0, 1)
+            remaining = round(guard.remaining_minutes(s, st, now.date()), 1)
+            snapshot = json.dumps([used, remaining, st["current_app"],
+                                   st["locked"],
+                                   guard.parent_active(st, now.timestamp()),
+                                   s["enabled"]])
+            if snapshot == self._last_mirror:
+                return
+            self._last_mirror = snapshot
+            locked, parent = st["locked"], guard.parent_active(st, now.timestamp())
+            app = st["current_app"]
+        self.ha.set_state("sensor.tv_guard_used_minutes", str(used),
+                          {"friendly_name": "TV Guard đã xem hôm nay",
+                           "unit_of_measurement": "min", "icon": "mdi:television-play"})
+        self.ha.set_state("sensor.tv_guard_remaining_minutes", str(remaining),
+                          {"friendly_name": "TV Guard còn lại",
+                           "unit_of_measurement": "min", "icon": "mdi:timer-outline"})
+        self.ha.set_state("sensor.tv_guard_current_app", app or "off",
+                          {"friendly_name": "TV Guard app đang xem",
+                           "icon": "mdi:apps"})
+        self.ha.set_state("binary_sensor.tv_guard_locked", "on" if locked else "off",
+                          {"friendly_name": "TV Guard đang khóa", "icon": "mdi:lock"})
+        self.ha.set_state("binary_sensor.tv_guard_parent_mode",
+                          "on" if parent else "off",
+                          {"friendly_name": "TV Guard chế độ bố mẹ",
+                           "icon": "mdi:account-supervisor"})
+
+
+STORE = Store()
+OPTIONS = load_options()
+HA = HaClient()
+ENGINE = Engine(STORE, HA, OPTIONS)
+SESSIONS = guard.Sessions()
+UI_HTML = (APP_DIR / "ui.html").read_text(encoding="utf-8")
+
+
+def is_ingress(handler: BaseHTTPRequestHandler) -> bool:
+    """Ingress requests carry X-Ingress-Path and come from the Supervisor
+    proxy (172.30.32.2). The header alone is spoofable from the LAN port,
+    so require the proxy source address too (overridable for local tests)."""
+    if not handler.headers.get("X-Ingress-Path"):
+        return False
+    if os.environ.get("TV_GUARD_TRUST_INGRESS") == "1":
+        return True
+    return handler.client_address[0].startswith("172.30.32.")
+
+
+def session_token(handler: BaseHTTPRequestHandler) -> str | None:
+    for part in (handler.headers.get("Cookie") or "").split(";"):
+        if part.strip().startswith("tv_guard_session="):
+            return part.strip().split("=", 1)[1]
+    return None
+
+
+def is_authed(handler: BaseHTTPRequestHandler) -> bool:
+    return is_ingress(handler) or SESSIONS.valid(session_token(handler))
+
+
+def has_api_secret(handler: BaseHTTPRequestHandler) -> bool:
+    secret = (OPTIONS.get("api_secret") or "").strip()
+    return bool(secret) and handler.headers.get("X-Api-Secret") == secret
+
+
+def status_payload(handler: BaseHTTPRequestHandler) -> dict:
+    now = datetime.now(TZ)
+    with STORE.lock:
+        s, st = STORE.settings, STORE.state
+        payload = {
+            "version": guard.VERSION,
+            "enabled": bool(s["enabled"]),
+            "locked": bool(st["locked"]),
+            "lock_reason": st["lock_reason"],
+            "parent_mode": guard.parent_active(st, now.timestamp()),
+            "used_minutes": round(float(st["used_seconds"]) / 60.0, 1),
+            "remaining_minutes": round(
+                guard.remaining_minutes(s, st, now.date()), 1),
+            "limit_minutes": guard.limit_minutes(s, now.date())
+            + int(st["bonus_minutes"]),
+            "current_app": st["current_app"],
+            "current_source": st["current_source"],
+            "pin_set": bool(st["pin"]),
+            "authed": is_authed(handler),
+            "ingress": is_ingress(handler),
+        }
+        if payload["authed"]:
+            payload["settings"] = s
+        return payload
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = f"TVGuard/{guard.VERSION}"
+
+    def log_message(self, fmt, *args):  # quieter logs
+        print(f"[tv_guard] {self.client_address[0]} {fmt % args}", flush=True)
+
+    def _send(self, code: int, body: bytes, content_type: str,
+              extra_headers: dict | None = None):
+        self.send_response(code)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Cache-Control", "no-store")
+        for key, value in (extra_headers or {}).items():
+            self.send_header(key, value)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _json(self, code: int, payload: dict, extra_headers: dict | None = None):
+        self._send(code, json.dumps(payload, ensure_ascii=False).encode(),
+                   "application/json; charset=utf-8", extra_headers)
+
+    def _body_json(self) -> dict:
+        length = int(self.headers.get("Content-Length") or 0)
+        if not length:
+            return {}
+        try:
+            return json.loads(self.rfile.read(length).decode())
+        except ValueError:
+            return {}
+
+    def do_GET(self):
+        if self.path in ("/", "/lock", "/index.html"):
+            self._send(200, UI_HTML.encode(), "text/html; charset=utf-8")
+        elif self.path == "/api/status":
+            self._json(200, status_payload(self))
+        else:
+            self._json(404, {"error": "not found"})
+
+    def do_POST(self):
+        if self.path == "/api/pin":
+            return self._handle_pin()
+        if self.path == "/api/action":
+            return self._handle_action()
+        self._json(404, {"error": "not found"})
+
+    def _handle_pin(self):
+        pin = str(self._body_json().get("pin", ""))
+        with STORE.lock:
+            result = guard.check_pin(STORE.state, pin, time.time())
+            STORE.save()
+        if result == "ok":
+            token = SESSIONS.create()
+            self._json(200, {"ok": True}, {
+                "Set-Cookie": f"tv_guard_session={token}; HttpOnly; Path=/; "
+                              f"Max-Age={guard.SESSION_IDLE_SECONDS}; SameSite=Lax"})
+        elif result == "locked_out":
+            self._json(429, {"ok": False, "error": "locked_out",
+                             "message": "Sai PIN quá nhiều lần, thử lại sau 5 phút."})
+        elif result == "not_set":
+            self._json(409, {"ok": False, "error": "pin_not_set",
+                             "message": "Chưa đặt PIN. Mở panel TV Guard trong "
+                                        "Home Assistant để đặt PIN lần đầu."})
+        else:
+            self._json(401, {"ok": False, "error": "wrong_pin",
+                             "message": "Sai mã PIN."})
+
+    def _handle_action(self):
+        body = self._body_json()
+        action = body.get("action", "")
+        ingress = is_ingress(self)
+        if not (is_authed(self) or has_api_secret(self)):
+            return self._json(401, {"ok": False, "error": "unauthorized"})
+        now = datetime.now(TZ)
+        with STORE.lock:
+            s, st = STORE.settings, STORE.state
+            if action == "bonus15":
+                guard.add_bonus(st, 15)
+            elif action == "parent2h":
+                guard.start_parent_mode(st, now.timestamp(), 2.0)
+            elif action == "parent_off":
+                guard.stop_parent_mode(st)
+            elif action == "lock":
+                guard.manual_lock(st)
+            elif action == "unlock":
+                guard.manual_unlock(st)
+            elif action == "set_enabled":
+                s["enabled"] = bool(body.get("enabled"))
+                if not s["enabled"]:
+                    guard.manual_unlock(st)
+            elif action == "update_settings":
+                incoming = body.get("settings", {})
+                for key in guard.DEFAULT_SETTINGS:
+                    if key in incoming:
+                        s[key] = incoming[key]
+            elif action == "set_pin":
+                new_pin = str(body.get("new_pin", ""))
+                if not (new_pin.isdigit() and 4 <= len(new_pin) <= 8):
+                    return self._json(400, {"ok": False,
+                                            "error": "PIN phải là 4-8 chữ số."})
+                if st["pin"] and not ingress:
+                    # Changing PIN from the TV requires the current PIN.
+                    result = guard.check_pin(
+                        st, str(body.get("current_pin", "")), time.time())
+                    if result != "ok":
+                        STORE.save()
+                        return self._json(401, {"ok": False,
+                                                "error": "PIN hiện tại không đúng."})
+                st["pin"] = guard.hash_pin(new_pin)
+                st["pin_failed_attempts"] = 0
+                st["pin_locked_until"] = 0.0
+            elif action == "reset_usage":
+                st["used_seconds"] = 0.0
+                st["bonus_minutes"] = 0
+                guard.manual_unlock(st)
+            else:
+                return self._json(400, {"ok": False, "error": "unknown action"})
+            STORE.save()
+        if action == "lock":
+            ENGINE.show_lock_page()
+        self._json(200, {"ok": True, "status": status_payload(self)})
+
+
+def main():
+    print(f"[tv_guard] v{guard.VERSION} listening on :{PORT}, "
+          f"tv_entity={OPTIONS['tv_entity']}, ha_api={'on' if HA.enabled else 'off'}",
+          flush=True)
+    threading.Thread(target=ENGINE.run, daemon=True).start()
+    ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
+
+
+if __name__ == "__main__":
+    main()
