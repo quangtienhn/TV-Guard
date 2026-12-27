@@ -136,7 +136,7 @@
     <input id="pin-input" type="password" inputmode="numeric" autofocus
            autocomplete="off" maxlength="8" placeholder="••••"
            aria-label="Nhập mã PIN bằng phím số trên remote">
-    <p id="pin-hint">Bấm số trên remote, nhấn OK để mở</p>
+    <p id="pin-hint">Bấm phím bất kỳ trên remote để nhập PIN</p>
     <div id="pin-pad"></div>
     <button class="secondary" id="btn-show-pad">Hiện bàn phím</button>
     <button class="secondary" id="pin-clear">Xóa</button>
@@ -260,7 +260,7 @@ async function refresh() {
   if (pinVisibleNow && (!wasPinVisible
       || !document.activeElement
       || document.activeElement === document.body)) {
-    focusPinInput();
+    focusPinEntry();
   }
   wasPinVisible = pinVisibleNow;
   if (!data.pin_set && !data.ingress) {
@@ -337,10 +337,19 @@ function setPin(value) {
 function pressDigit(d) { setPin(pin + d); }
 $("pin-clear").onclick = () => { setPin(""); focusPinInput(); };
 function backspacePin() { setPin(pin.slice(0, -1)); }
-$("btn-show-pad").onclick = () => {
-  const shown = document.body.classList.toggle("show-pad");
-  $("btn-show-pad").textContent = shown ? "Ẩn bàn phím" : "Hiện bàn phím";
+function revealPinPad() {
+  document.body.classList.add("show-pad");
+  $("btn-show-pad").textContent = "Ẩn bàn phím";
   focusPinInput();
+}
+$("btn-show-pad").onclick = () => {
+  if (document.body.classList.contains("show-pad")) {
+    document.body.classList.remove("show-pad");
+    $("btn-show-pad").textContent = "Hiện bàn phím";
+    $("btn-show-pad").focus();
+  } else {
+    revealPinPad();
+  }
 };
 $("pin-submit").onclick = submitPin;
 async function submitPin() {
@@ -471,8 +480,18 @@ function focusPinInput() {
   const el = $("pin-input");
   if (el) el.focus({preventScroll: true});
 }
+function focusPinEntry() {
+  // Pad hidden on the lock screen: initial focus on the reveal button,
+  // so OK alone opens the pad even if no other key reaches the page.
+  if (document.body.classList.contains("locked")
+      && !document.body.classList.contains("show-pad")) {
+    $("btn-show-pad").focus();
+  } else {
+    focusPinInput();
+  }
+}
 function focusFirst() {
-  if (!$("pin-view").classList.contains("hidden")) { focusPinInput(); return; }
+  if (!$("pin-view").classList.contains("hidden")) { focusPinEntry(); return; }
   const f = focusables(); if (f.length) f[0].focus();
 }
 // Digits typed straight into the focused PIN field (the normal path
@@ -493,7 +512,7 @@ setInterval(() => {
   if (!$("pin-view").classList.contains("hidden")
       && (!document.activeElement
           || document.activeElement === document.body)) {
-    focusPinInput();
+    focusPinEntry();
   }
 }, 1000);
 document.addEventListener("keydown", ev => {
@@ -503,6 +522,25 @@ document.addEventListener("keydown", ev => {
   const pinVisible = !$("pin-view").classList.contains("hidden")
     && (document.activeElement.tagName !== "INPUT"
         || document.activeElement.id === "pin-input");
+  // Lock screen, pad still hidden: ANY remote key that reaches the page
+  // (arrows/OK navigate focus and do arrive; digit keys may not before
+  // a pointer gesture) reveals the number pad and focuses the PIN
+  // field — no mouse needed. A digit counts as the first PIN digit;
+  // every other key is swallowed so OK/arrows cannot submit an empty
+  // PIN or burn an attempt.
+  const padHidden = pinVisible
+    && document.body.classList.contains("locked")
+    && !document.body.classList.contains("show-pad");
+  if (padHidden) {
+    ev.preventDefault();
+    revealPinPad();
+    let firstDigit = null;
+    if (/^[0-9]$/.test(ev.key || "")) firstDigit = ev.key;
+    else if (code >= 48 && code <= 57) firstDigit = String(code - 48);
+    else if (code >= 96 && code <= 105) firstDigit = String(code - 96);
+    if (firstDigit !== null) pressDigit(firstDigit);
+    return;
+  }
   // Remote digit keys: ev.key, main row 48-57, numpad 96-105. The webOS
   // remote may send any of these depending on model/browser.
   let digit = null;

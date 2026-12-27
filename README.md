@@ -67,7 +67,7 @@ Chỉnh được **cả từ TV lẫn từ Home Assistant**, có **mã PIN** ch�
      này để mở trang khóa. Để trống thì không khóa được bằng trang đỏ.
    - `api_secret`: chuỗi bí mật tự đặt, để scripts HA gọi API add-on
      (khớp với `tv_guard_api_secret` trong `secrets.yaml`).
-   - `launch_mode`: giữ `launcher_open` (mặc định) cho trang khóa trình duyệt, hoặc `ipk` nếu đã cài app TV Guard native trên TV (nhập PIN phím số remote không cần chuột — xem `webos-app/README.md`);
+   - `launch_mode`: giữ `launcher_open` (mặc định, đã kiểm chứng trên TV thật);
      `launcher_launch` chỉ là dự phòng.
    - `tv_port`: để `0` (tự nhận diện host port). Chỉ điền khi đã đổi host
      port mà add-on không tự nhận diện được, xem mục trùng cổng bên dưới.

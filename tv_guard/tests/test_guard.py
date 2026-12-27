@@ -438,7 +438,7 @@ class TestRemotePinEntry(unittest.TestCase):
 
     def test_on_screen_pad_hidden_on_lock_screen(self):
         self.assertIn("body.locked #pin-pad, body.locked #pin-clear", self.ui)
-        self.assertIn("Bấm số trên remote, nhấn OK để mở", self.ui)
+        self.assertIn("Bấm phím bất kỳ trên remote để nhập PIN", self.ui)
         # Fallback reveal button exists but pad stays hidden by default.
         self.assertIn('id="btn-show-pad"', self.ui)
         self.assertIn("body.locked.show-pad #pin-pad { display:grid; }", self.ui)
@@ -820,7 +820,7 @@ if __name__ == "__main__":
     unittest.main()
 
 
-class TestResetDayAndNativeApp(unittest.TestCase):
+class TestResetDayAndAnyKeyPin(unittest.TestCase):
     def test_reset_day_unlocks_quota_and_session(self):
         for reason in ("quota", "session"):
             s, st = fresh()
@@ -841,36 +841,19 @@ class TestResetDayAndNativeApp(unittest.TestCase):
             self.assertTrue(st["locked"])
             self.assertEqual(st["lock_reason"], reason)
 
-    def test_native_app_never_counted_or_enforced(self):
-        s, st = fresh()
-        guard.tick(s, st, at(28, 10), "playing", guard.NATIVE_APP_ID, "", 60)
-        self.assertEqual(st["used_seconds"], 0)
-        self.assertEqual(st["last_app"], "")
-        self.assertNotIn(guard.NATIVE_APP_ID, st["seen_apps"])
-        guard.manual_lock(st)
-        actions = guard.tick(s, st, at(28, 10, 1), "playing",
-                             guard.NATIVE_APP_ID, "", 5)
-        self.assertNotIn("enforce_lock", actions)
-
-    def test_native_launch_payload(self):
-        payload = guard.build_native_launch(
-            "", "192.168.1.105", 8766, "quota")
-        self.assertEqual(payload, {
-            "id": "com.quangtienhn.tvguard",
-            "params": {"server": "http://192.168.1.105:8766",
-                       "lock_reason": "quota"}})
-        self.assertIsNone(guard.build_native_launch("", "", 8766))
-
-    def test_server_cors_and_ipk_wiring(self):
-        root = Path(__file__).resolve().parents[1]
-        server = (root / "app" / "server.py").read_text(encoding="utf-8")
-        self.assertIn("Access-Control-Allow-Origin", server)
-        self.assertIn("X-TV-Guard-Session", server)
-        self.assertIn('"reset_day"', server)
-        self.assertIn('launch_mode") == "ipk"', server)
-        config = (root / "config.yaml").read_text(encoding="utf-8")
-        self.assertIn("launcher_open|ipk", config)
-        self.assertIn("native_app_id: com.quangtienhn.tvguard", config)
+    def test_any_key_reveals_pin_pad(self):
+        ui = (Path(__file__).resolve().parents[1] / "app" / "ui.html") \
+            .read_text(encoding="utf-8")
+        self.assertIn("Bấm phím bất kỳ trên remote để nhập PIN", ui)
+        self.assertIn("function revealPinPad()", ui)
+        # Any keydown on the lock screen with the pad hidden reveals it;
+        # a digit counts as the first PIN digit, other keys are
+        # swallowed so OK cannot submit an empty PIN / burn an attempt.
+        self.assertIn("padHidden", ui)
+        self.assertIn("revealPinPad();", ui)
+        self.assertIn("if (firstDigit !== null) pressDigit(firstDigit);", ui)
+        # Initial focus sits on the reveal button so OK alone opens it.
+        self.assertIn('$("btn-show-pad").focus()', ui)
 
     def test_ui_unlock_colour_focus_pulse_reset_day(self):
         ui = (Path(__file__).resolve().parents[1] / "app" / "ui.html") \
@@ -881,16 +864,3 @@ class TestResetDayAndNativeApp(unittest.TestCase):
         self.assertIn("prefers-reduced-motion", ui)
         self.assertIn("btn-reset-day", ui)
         self.assertIn('action("reset_day")', ui)
-
-    def test_webos_app_source(self):
-        app = Path(__file__).resolve().parents[2] / "webos-app"
-        import json as _json
-        info = _json.loads((app / "appinfo.json").read_text(encoding="utf-8"))
-        self.assertEqual(info["id"], guard.NATIVE_APP_ID)
-        self.assertEqual(info["type"], "web")
-        self.assertEqual(info["main"], "index.html")
-        html = (app / "index.html").read_text(encoding="utf-8")
-        for needle in ("PalmSystem.launchParams", "webOSRelaunch",
-                       "X-TV-Guard-Session", "localStorage",
-                       "focus-pulse", "reset_day", "Mở khóa"):
-            self.assertIn(needle, html)

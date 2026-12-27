@@ -16,8 +16,7 @@ khóa nếu trẻ chuyển sang app khác. Trạng thái lưu trong `/data/state
 | `tv_entity` | Entity `media_player` của TV LG (tích hợp LG webOS TV). |
 | `ha_lan_host` | IP LAN của máy HA, TV dùng để mở trang khóa. Bắt buộc điền. |
 | `api_secret` | Bí mật cho scripts HA gọi `/api/action` (header `X-Api-Secret`). Để trống = tắt đường này. |
-| `launch_mode` | `launcher_open` (mặc định, trang khóa trong trình duyệt TV), `ipk` (app TV Guard native cài trên TV — nhập PIN bằng phím số remote không cần chuột, xem `webos-app/README.md` trong repo), hoặc `launcher_launch` dự phòng. |
-| `native_app_id` | App ID của app native khi `launch_mode: ipk` (mặc định `com.quangtienhn.tvguard`). |
+| `launch_mode` | `launcher_open` (mặc định, kiểm chứng trên TV thật) hoặc `launcher_launch` dự phòng. |
 | `tv_port` | `0` = tự nhận diện host port qua Supervisor. Điền số cổng (vd `8766`) để ép dùng cổng đó cho URL trang khóa. |
 
 ## PIN

@@ -24,12 +24,10 @@ options:
   ha_lan_host: ""
   api_secret: ""
   launch_mode: launcher_open
-  native_app_id: com.quangtienhn.tvguard
   tv_port: 0
 schema:
   tv_entity: str
   ha_lan_host: str
   api_secret: password
-  launch_mode: list(launcher_launch|launcher_open|ipk)
-  native_app_id: str
+  launch_mode: list(launcher_launch|launcher_open)
   tv_port: int(0,65535)

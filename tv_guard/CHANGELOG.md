@@ -2,23 +2,21 @@
 
 ## 0.1.8
 
-- **App webOS native (`webos-app/`, đóng gói `.ipk`)**: màn hình khóa
-  chạy ngay trên TV, nhận phím số remote trực tiếp — trình duyệt webOS
-  đã kiểm chứng 3 lần (0.1.5/0.1.6/0.1.7) là không cấp phím số cho trang
-  khi chưa di chuột bấm trước. Cài app lên TV (root/Homebrew Channel,
-  Dev Manager hoặc Developer Mode), đặt `launch_mode: ipk` trong
-  Configuration của add-on; chưa cài app thì giữ `launcher_open` như cũ.
-  App tự nhận địa chỉ add-on qua launch params. Hướng dẫn:
-  `webos-app/README.md`. **Chưa cài thử trên TV thật.**
+- **Bấm phím bất kỳ trên remote để nhập PIN**: màn hình khóa hiện hướng
+  dẫn "Bấm phím bất kỳ trên remote để nhập PIN", focus ban đầu nằm ở nút
+  "Hiện bàn phím" nên riêng phím OK cũng mở được bàn phím số; bất kỳ
+  phím nào tới được trang (mũi tên, OK, số, Back...) đều hiện bàn phím +
+  focus ô PIN ngay, không cần di chuột. Phím số đầu tiên tính luôn là
+  số đầu của PIN; phím kích hoạt khác không đốt lượt PIN. Sau đó phím
+  số nhập PIN, OK gửi, Back xóa như cũ. (Trình duyệt webOS không cấp
+  phím số cho trang trước thao tác chuột — mũi tên/OK điều hướng focus
+  thì tới được, nên dùng chính chúng để mở bàn phím.)
 - **Nút Mở khóa màu xanh lá đậm**, khác hẳn hàng nút thưởng xanh dương.
 - **Focus nút nhấp nháy chậm** (đổi độ sáng + quầng vàng ~1.2s) khi di
   chuyển bằng remote, tôn trọng `prefers-reduced-motion`.
 - **Đặt lại bộ đếm hôm nay**: phút ngày + phút phiên + giờ thưởng về 0,
   có xác nhận; khóa hết giờ/phiên thì mở khóa + quay lại app + tắt
   mute, khóa thủ công/giờ ngủ chỉ reset số, không tự mở.
-- API: CORS cho app native (origin được echo, không dùng `*`), PIN trả
-  token phiên cho header `X-TV-Guard-Session` (cookie không qua được
-  cross-origin), status thêm `lock_message`.
 
 ## 0.1.7
 
