@@ -30,12 +30,10 @@
   body { margin:0; font-family:system-ui, "Segoe UI", sans-serif;
          background:var(--bg); color:var(--fg); font-size:var(--fs);
          line-height:1.45; }
-  body.locked { background:#8f0f0f; color:#fff; }
   main { max-width:1080px; margin:0 auto; padding:28px 24px 40px; }
   h1 { font-size:34px; margin:0 0 4px; letter-spacing:.2px; }
   h2 { font-size:24px; margin:0 0 14px; }
   .muted { color:var(--muted); }
-  body.locked .muted { color:#ffd9d9; }
   .card { background:var(--surface); border:1px solid var(--border);
           border-radius:16px; padding:22px; margin:16px 0; }
   .hidden { display:none !important; }
@@ -116,25 +114,26 @@
   /* PIN shown as dots on a plain div, NOT an <input>: a focused
      input makes webOS pop its virtual keyboard over the lock screen
      (v0.4.0). Digits arrive via the page-level keydown handler. */
-  #pin-display { font-size:52px; letter-spacing:16px; text-align:center;
-               width:360px; max-width:90%; height:84px; margin:0 auto;
+  #pin-display { font-size:34px; letter-spacing:14px; text-align:center;
+               height:52px; margin:6px 0 14px;
                display:flex; align-items:center; justify-content:center;
-               border-radius:var(--radius); border:2px solid var(--border);
-               background:var(--input-bg); color:var(--input-fg);
-               font-variant-numeric:tabular-nums; outline:none; }
-  #pin-display:focus { border-color:var(--focus);
-               box-shadow:0 0 0 4px rgba(245,197,66,.45); }
+               color:#fff; font-variant-numeric:tabular-nums;
+               outline:none; }
   #bg-thumb { max-width:100%; max-height:180px; border-radius:var(--radius);
               border:1px solid var(--border); display:block; margin:8px 0; }
-  #pin-pad { display:grid; grid-template-columns:repeat(5, 1fr);
-             gap:10px; max-width:640px; margin:16px auto 10px; }
-  #pin-pad button { height:64px; font-size:30px; font-weight:700;
-                    background:#24466e; }
-  .pin-actions { display:grid; grid-template-columns:1fr 1fr;
-                 gap:10px; max-width:640px; margin:0 auto; }
-  .pin-actions button { height:58px; font-size:22px; }
-  #pin-hint { display:none; }
-  body.locked #pin-hint { display:block; font-size:28px; margin:12px 0 4px; }
+  #pin-pad { display:grid; grid-template-columns:repeat(3, 1fr);
+             gap:12px; }
+  #pin-pad button { height:74px; font-size:30px; font-weight:700;
+                    background:rgba(96,138,196,.38); border-radius:14px;
+                    border:2px solid rgba(255,255,255,.14); }
+  #pin-pad button.pad-action { font-size:22px; }
+  /* Selected pad key: solid warm yellow like the reference screen,
+     readable from across the room. */
+  #pin-pad button:focus { background:#f7d774; color:#22314a;
+                    border-color:#ffe9a8; animation:none;
+                    box-shadow:0 0 0 4px rgba(247,215,116,.45); }
+  #pin-status { text-align:center; font-size:19px; margin:16px 0 0;
+                color:#ffd9a0; font-weight:600; }
 
   /* HA ingress panel: same system, compact scale. */
   body.compact { --btn-h:42px; --fs:15px; --gap:10px; --radius:10px; }
@@ -145,43 +144,112 @@
   body.compact .stat .value { font-size:1.45em; }
   body.compact .action-grid {
     grid-template-columns:repeat(auto-fit, minmax(158px, 1fr)); }
-  body.compact #pin-display { font-size:26px; letter-spacing:8px;
-                            width:230px; height:52px; }
-  body.compact #pin-pad button { height:46px; font-size:20px; }
-  body.compact .pin-actions button { height:42px; font-size:15px; }
   body.compact #msg { min-height:22px; }
   @media (max-width:640px) {
     .form-grid { grid-template-columns:1fr; }
     .stat-grid { grid-template-columns:1fr 1fr 1fr; }
   }
 
-  /* Lock screen on the TV: one 1080p screen, no scrolling. Message is
-     drawn into the background image; PIN card centred over it. */
-  body.locked { background-size:cover; background-position:center;
-                background-repeat:no-repeat; height:100vh; overflow:hidden; }
-  body.locked main { max-width:820px; height:100vh; padding:2vh 24px;
-                     display:flex; flex-direction:column;
-                     justify-content:flex-end; }
-  body.locked h1 { display:none; }
-  body.locked #lock-message { display:none; }
-  body.locked #lock-view .muted { display:none; }
-  body.locked #msg { text-align:center; font-size:28px; min-height:38px;
-                     text-shadow:0 2px 6px rgba(0,0,0,.8); }
-  body.locked #pin-view { background:rgba(10,14,20,.72);
-                          border-color:rgba(255,255,255,.25);
-                          text-align:center; margin:0 0 3vh;
-                          padding:20px 28px 24px; }
-  body.locked #pin-view h2 { margin:0 0 10px; font-size:32px; }
-  /* Custom photo background: soft dark overlay so the message and
-     PIN card stay readable on any picture; message drawn as HTML
-     text (the default SVG has it baked in instead). */
-  body.locked.custom-bg::before { content:""; position:fixed; inset:0;
-    background:rgba(0,0,0,.38); }
-  body.locked.custom-bg main { position:relative; z-index:1;
-    justify-content:space-between; }
-  body.locked.custom-bg #lock-message { display:block; text-align:center;
-    font-size:56px; font-weight:800; line-height:1.2; margin:6vh 0 0;
-    text-shadow:0 3px 14px rgba(0,0,0,.9); }
+  /* Lock screen on the TV (v0.5.0 redesign after the parent's
+     reference photo): info left, PIN card right, one 1080p screen,
+     no scrolling. The SSAP auto-click lands at screen centre
+     (960,540): the info column is capped at 820px and the PIN card
+     starts past 1250px on a 1920px screen, so centre is empty
+     background (decor sun) — the double click hits no key/button,
+     and click-anywhere only focuses the PIN dots. */
+  body.lock-layout { height:100vh; overflow:hidden; color:#fff;
+    background:linear-gradient(160deg, #0b3d91 0%, #0e63b6 45%,
+                               #35a3d9 78%, #7cc7e8 100%);
+    background-size:cover; background-position:center;
+    background-repeat:no-repeat; }
+  body.lock-layout main { max-width:none; height:100vh; padding:0;
+    display:flex; flex-direction:column; position:relative; z-index:1; }
+  body.lock-layout h1, body.lock-layout #title { display:none; }
+  #lock-decor { display:none; }
+  body.lock-layout #lock-decor { display:block; position:fixed;
+    inset:0; z-index:0; pointer-events:none; }
+  /* Custom photo: dark gradient overlay keeps text readable; the
+     drawn decor (sun/waves) hides so it does not fight the photo. */
+  body.lock-layout.custom-bg::before { content:""; position:fixed;
+    inset:0; z-index:0;
+    background:linear-gradient(100deg, rgba(4,18,40,.72) 0%,
+      rgba(4,18,40,.45) 55%, rgba(4,18,40,.55) 100%); }
+  body.lock-layout.custom-bg #lock-decor { display:none; }
+  #lock-screen { display:flex; flex-direction:column; height:100%;
+    position:relative; z-index:1; }
+  #lock-header { display:flex; justify-content:space-between;
+    align-items:center; padding:3.5vh 4vw 0; }
+  #lock-brand { display:flex; align-items:center; gap:14px;
+    font-size:30px; font-weight:800; text-shadow:0 2px 8px rgba(0,0,0,.45); }
+  #lock-brand .sep { opacity:.55; font-weight:400; }
+  #lock-app { font-size:24px; font-weight:600; opacity:.92; }
+  #lock-pill { background:rgba(6,32,72,.78); border-radius:999px;
+    padding:9px 22px; font-size:20px; font-weight:700;
+    border:1px solid rgba(255,255,255,.25); white-space:nowrap; }
+  #lock-pill .dot { color:#ffb020; }
+  #lock-columns { flex:1; display:grid; align-items:center;
+    grid-template-columns:minmax(0,1fr) 470px; gap:3vw;
+    padding:0 4vw; min-height:0; }
+  #lock-info { max-width:820px; min-width:0; text-shadow:0 2px 10px rgba(0,0,0,.5); }
+  #lock-eyebrow { font-size:21px; font-weight:800; letter-spacing:.22em;
+    color:#ffe3ae; margin:0 0 14px; }
+  #lock-title { font-size:clamp(44px, 4.4vw, 80px); font-weight:800;
+    line-height:1.08; margin:0 0 18px; }
+  #lock-message { font-size:clamp(22px, 1.7vw, 32px); margin:0 0 5vh;
+    opacity:.96; }
+  #lock-countdowns { display:flex; gap:44px; }
+  .countdown .label { font-size:21px; opacity:.9; margin-bottom:2px; }
+  .countdown .value { font-size:46px; font-weight:800; line-height:1.1;
+    font-variant-numeric:tabular-nums; }
+  .countdown + .countdown { border-left:2px solid rgba(255,255,255,.4);
+    padding-left:44px; }
+  #lock-reopen { font-size:24px; font-weight:700; margin-top:18px;
+    color:#ffe3ae; }
+  body.lock-layout #pin-view { background:rgba(7,28,64,.93);
+    border:1px solid rgba(255,255,255,.28); border-radius:28px;
+    padding:26px 30px 22px; margin:0; text-align:center;
+    box-shadow:0 18px 50px rgba(0,0,0,.35); }
+  body.lock-layout #pin-view h2 { margin:0; font-size:31px; }
+  #lock-footer { padding:0 4vw 3.2vh; font-size:20px; font-weight:600;
+    opacity:.92; text-shadow:0 2px 8px rgba(0,0,0,.5); }
+  body.lock-layout #msg { position:fixed; left:4vw; bottom:8vh;
+    z-index:2; font-size:26px; text-shadow:0 2px 8px rgba(0,0,0,.8); }
+  /* Smaller windows (ingress preview, phone): shrink, never scroll. */
+  @media (max-width:1100px) {
+    #lock-columns { grid-template-columns:minmax(0,1fr) 340px; gap:20px; }
+    #lock-title { font-size:38px; }
+    #lock-countdowns { gap:22px; }
+    .countdown + .countdown { padding-left:22px; }
+    .countdown .label { font-size:16px; }
+    #lock-message { font-size:20px; margin-bottom:22px; }
+    #lock-eyebrow { font-size:15px; }
+    #lock-header { padding-top:18px; }
+    #lock-footer { padding-bottom:14px; font-size:16px; }
+    #pin-pad button { height:58px; font-size:24px; }
+    .countdown .value { font-size:34px; }
+  }
+  @media (max-height:720px) {
+    #pin-pad button { height:46px; font-size:21px; }
+    #pin-display { height:36px; font-size:24px; margin-bottom:8px; }
+    body.lock-layout #pin-view h2 { font-size:23px; }
+    body.lock-layout #pin-view { padding:14px 18px 10px; }
+    #pin-status { font-size:14px; margin-top:8px; }
+  }
+  @media (max-width:720px) {
+    #lock-columns { grid-template-columns:1fr; align-content:center;
+      gap:14px; }
+    #lock-info { max-width:none; }
+    #lock-title { font-size:32px; margin-bottom:8px; }
+    #lock-message { font-size:19px; margin-bottom:14px; }
+    #lock-countdowns { gap:24px; }
+    .countdown + .countdown { padding-left:24px; }
+    .countdown .value { font-size:28px; }
+    body.lock-layout #pin-view { padding:16px 18px 12px; }
+    #pin-pad button { height:48px; font-size:21px; }
+    #lock-brand { font-size:21px; } #lock-app { font-size:17px; }
+    #lock-pill { font-size:15px; padding:6px 14px; }
+    #lock-footer { font-size:15px; }
+  }
 </style>
 </head>
 <body>
@@ -189,21 +257,63 @@
   <h1 id="title"><svg width="44" height="44" viewBox="0 0 64 64" style="vertical-align:-6px" aria-hidden="true"><defs><linearGradient id="tg-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset=".55" stop-color="#6366f1"/><stop offset="1" stop-color="#a855f7"/></linearGradient></defs><rect x="2" y="2" width="60" height="60" rx="16" fill="#0b1026"/><path d="M32 8 L50 15 V30 C50 42 42 51 32 56 C22 51 14 42 14 30 V15 Z" fill="none" stroke="url(#tg-g)" stroke-width="4" stroke-linejoin="round"/><path d="M27 24 L42 32 L27 40 Z" fill="url(#tg-g)"/></svg> TV Guard</h1>
   <div id="msg"></div>
 
-  <section id="lock-view" class="hidden">
-    <p class="big" id="lock-message">Đã hết giờ xem TV hôm nay rồi!</p>
-    <p class="muted">Các con nghỉ mắt một chút nhé. Bố mẹ nhập mã PIN ngay bên dưới để mở.</p>
-  </section>
+  <div id="lock-decor" aria-hidden="true">
+    <svg width="100%" height="100%" viewBox="0 0 1920 1080"
+         preserveAspectRatio="xMidYMid slice">
+      <circle cx="1090" cy="420" r="115" fill="rgba(255,244,214,.92)"/>
+      <path d="M790 300 q28 -26 56 0 q28 -26 56 0" fill="none"
+            stroke="rgba(10,50,110,.65)" stroke-width="7"
+            stroke-linecap="round"/>
+      <path d="M905 245 q22 -20 44 0 q22 -20 44 0" fill="none"
+            stroke="rgba(10,50,110,.55)" stroke-width="6"
+            stroke-linecap="round"/>
+      <path d="M0 760 C 360 660, 640 860, 1020 780 S 1680 640, 1920 730
+               L1920 1080 L0 1080 Z" fill="rgba(20,110,190,.45)"/>
+      <path d="M0 860 C 420 770, 760 950, 1180 870 S 1700 760, 1920 840
+               L1920 1080 L0 1080 Z" fill="rgba(8,60,140,.55)"/>
+      <path d="M0 960 C 480 890, 900 1030, 1320 960 S 1780 890, 1920 940
+               L1920 1080 L0 1080 Z" fill="rgba(5,38,96,.65)"/>
+    </svg>
+  </div>
 
-  <section id="pin-view" class="hidden card">
-    <h2>Nhập mã PIN của bố mẹ</h2>
-    <div id="pin-display" tabindex="-1" role="textbox" aria-readonly="true"
-         aria-label="Nhập mã PIN bằng phím số trên remote">••••</div>
-    <p id="pin-hint">Bấm OK chuột bay một lần rồi nhập PIN bằng phím số</p>
-    <div id="pin-pad"></div>
-    <div class="pin-actions">
-      <button class="reset" id="pin-clear">Xóa</button>
-      <button class="unlock" id="pin-submit">Mở khóa</button>
+  <section id="lock-screen" class="hidden">
+    <header id="lock-header">
+      <div id="lock-brand">
+        <svg width="46" height="46" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="tg-g2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset=".55" stop-color="#6366f1"/><stop offset="1" stop-color="#a855f7"/></linearGradient></defs><rect x="2" y="2" width="60" height="60" rx="16" fill="#0b1026"/><path d="M32 8 L50 15 V30 C50 42 42 51 32 56 C22 51 14 42 14 30 V15 Z" fill="none" stroke="url(#tg-g2)" stroke-width="4" stroke-linejoin="round"/><path d="M27 24 L42 32 L27 40 Z" fill="url(#tg-g2)"/></svg>
+        <span>TV Guard</span><span class="sep">|</span>
+        <span id="lock-app"></span>
+      </div>
+      <div id="lock-pill"><span class="dot">●</span> <span id="lock-pill-text">Đang khóa</span></div>
+    </header>
+
+    <div id="lock-columns">
+      <div id="lock-info">
+        <p id="lock-eyebrow">DÀNH CHO PHỤ HUYNH</p>
+        <h2 id="lock-title">Giờ xem của gia đình</h2>
+        <p id="lock-message"></p>
+        <div id="lock-countdowns">
+          <div class="countdown" id="cd-session">
+            <div class="label">Phiên này còn</div>
+            <div class="value" id="cd-session-value">—</div>
+          </div>
+          <div class="countdown" id="cd-day">
+            <div class="label">Hôm nay còn</div>
+            <div class="value" id="cd-day-value">—</div>
+          </div>
+        </div>
+        <div id="lock-reopen" class="hidden"></div>
+      </div>
+
+      <section id="pin-view" class="card">
+        <h2>Mã PIN phụ huynh</h2>
+        <div id="pin-display" tabindex="-1" role="textbox" aria-readonly="true"
+             aria-label="Nhập mã PIN bằng phím số trên remote">○○○○○○</div>
+        <div id="pin-pad"></div>
+        <p id="pin-status"></p>
+      </section>
     </div>
+
+    <footer id="lock-footer">← ↑ ↓ →&nbsp; Di chuyển&nbsp;&nbsp;&nbsp;OK&nbsp; Chọn&nbsp;&nbsp;&nbsp;Quay lại&nbsp; Xóa số</footer>
   </section>
 
   <section id="main-view" class="hidden">
@@ -346,6 +456,46 @@ async function api(path, body) {
   return {status: resp.status, data: await resp.json().catch(() => ({}))};
 }
 
+
+const APP_NAMES = {
+  "youtube.leanback.v4": "YouTube",
+  "app.tivibro.tv": "TiviBro",
+  "com.webos.app.browser": "Trình duyệt",
+};
+function friendlyApp(data) {
+  const app = data.last_app || data.current_app || "";
+  const source = data.last_source || data.current_source || "";
+  if (APP_NAMES[app]) return APP_NAMES[app];
+  if (source && !/^hdmi/i.test(source)) return source;
+  if (source) return source;
+  return app ? app.split(".").pop() : "";
+}
+let countdownBase = null;
+function fmtCountdown(seconds) {
+  if (seconds === null || seconds === undefined) return "—";
+  const t = Math.max(0, Math.round(seconds));
+  const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60),
+        sec = t % 60;
+  const mm = String(m).padStart(2, "0"), ss = String(sec).padStart(2, "0");
+  return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+}
+function renderCountdowns() {
+  if (!countdownBase) return;
+  // Time only burns while a counted app is in front; sitting on the
+  // lock page counts nothing, so the numbers hold still then (they
+  // resync from /api/status every 5s regardless).
+  const elapsed = countdownBase.counted
+    ? (Date.now() - countdownBase.at) / 1000 : 0;
+  const session = countdownBase.session === null
+    ? null : countdownBase.session - elapsed;
+  const day = countdownBase.day === null
+    ? null : countdownBase.day - elapsed;
+  $("cd-session-value").textContent = fmtCountdown(session);
+  $("cd-day-value").textContent = fmtCountdown(day);
+  show("cd-session", countdownBase.session !== null);
+}
+setInterval(renderCountdowns, 1000);
+
 let lastLockBgKey = "";
 async function refresh() {
   const {data} = await api("api/status");
@@ -353,22 +503,22 @@ async function refresh() {
   // HA panel = compact type; TV page keeps large type.
   document.body.classList.toggle("compact", !!data.ingress);
   const lockScreen = !!data.locked && !data.authed;
+  const pinScreen = !data.authed && data.pin_set;
   document.body.classList.toggle("locked", lockScreen);
-  // Lock background image with the message drawn in. Relative path so it
-  // works under the ingress prefix too; refetch only when reason changes.
-  const bgKey = lockScreen
-    ? (data.lock_bg_custom
-        ? `custom:${data.lock_bg_version || 0}`
-        : `svg:${data.lock_reason || "quota"}`) : "";
+  document.body.classList.toggle("lock-layout", pinScreen);
+  // Lock background: custom photo if uploaded, otherwise the drawn
+  // gradient/sun/waves decor (no image file). Relative path so it
+  // works under the ingress prefix too.
+  const bgKey = pinScreen && data.lock_bg_custom
+    ? `custom:${data.lock_bg_version || 0}` : "";
   if (bgKey !== lastLockBgKey) {
     lastLockBgKey = bgKey;
-    document.body.classList.toggle("custom-bg",
-                                   bgKey.startsWith("custom:"));
+    document.body.classList.toggle("custom-bg", !!bgKey);
     if (!bgKey) {
       document.body.style.backgroundImage = "";
-    } else if (bgKey.startsWith("custom:")) {
+    } else {
       // Preload first: a broken/missing photo falls back to the
-      // default SVG instead of a blank lock screen.
+      // drawn decor instead of a blank lock screen.
       const url = `lock-bg-custom?v=${data.lock_bg_version || 0}`;
       const probe = new Image();
       probe.onload = () => {
@@ -378,32 +528,50 @@ async function refresh() {
       probe.onerror = () => {
         if (lastLockBgKey === bgKey) {
           document.body.classList.remove("custom-bg");
-          document.body.style.backgroundImage =
-            `url("lock-bg.svg?r=${data.lock_reason || "quota"}` +
-            `&t=${Date.now()}")`;
+          document.body.style.backgroundImage = "";
         }
       };
       probe.src = url;
-    } else {
-      document.body.style.backgroundImage =
-        `url("lock-bg.svg?r=${data.lock_reason || "quota"}` +
-        `&t=${Date.now()}")`;
     }
   }
-  const lockText = data.lock_reason === "sleep"
-    ? "Đến giờ đi ngủ rồi con!"
-    : data.lock_reason === "manual" ? "Bố mẹ đã khóa TV rồi con!"
-    : data.lock_reason === "session"
-      ? "Hết giờ xem lần này rồi con, nghỉ một lúc nhé!"
-      : "Đã hết giờ xem TV hôm nay rồi!";
-  $("lock-message").textContent = data.lock_message || lockText;
-  show("lock-view", data.locked && !data.authed);
-  // PIN pad is always right there on the TV/lock page: no extra button
-  // press before typing the PIN with the remote.
-  show("pin-view", !data.authed && data.pin_set);
-  $("pin-hint").textContent = data.auto_click
-    ? "Nhập PIN bằng phím số trên remote"
-    : "Bấm OK chuột bay một lần rồi nhập PIN bằng phím số";
+  const reasonTitle = {
+    session: "Hết giờ xem lần này rồi",
+    quota: "Hết giờ xem hôm nay rồi",
+    sleep: "Đến giờ đi ngủ rồi",
+    manual: "Phụ huynh đã khóa TV",
+  }[data.lock_reason] || "Giờ xem của gia đình";
+  const reasonShort = {
+    session: "Hết giờ phiên", quota: "Hết giờ hôm nay",
+    sleep: "Giờ ngủ", manual: "Khóa thủ công",
+  }[data.lock_reason] || "";
+  $("lock-title").textContent = data.locked ? reasonTitle
+                                            : "Giờ xem của gia đình";
+  $("lock-message").textContent = data.lock_message_custom
+    ? data.lock_message
+    : "Nhập mã PIN để quản lý thời gian xem của con.";
+  $("lock-pill-text").textContent = data.locked
+    ? `Đang khóa · ${reasonShort}` : "Chưa khóa";
+  $("lock-app").textContent = friendlyApp(data);
+  const reopen = $("lock-reopen");
+  if (data.locked && data.lock_reason === "sleep" && data.sleep_end) {
+    reopen.textContent = `Mở lại lúc ${data.sleep_end}`;
+    reopen.classList.remove("hidden");
+  } else {
+    reopen.classList.add("hidden");
+  }
+  $("pin-status").textContent = data.ssap_paired
+    ? "Đã ghép Home Assistant."
+    : "Chưa ghép Home Assistant — bấm OK chuột bay một lần rồi nhập PIN.";
+  // Countdown base from this status; the 1s ticker below renders it.
+  countdownBase = {
+    at: Date.now(),
+    counted: !!data.counted_now,
+    session: data.session_remaining_seconds,
+    day: data.daily_remaining_seconds,
+  };
+  renderCountdowns();
+  show("lock-screen", pinScreen);
+  show("pin-view", pinScreen);
   show("main-view", !!data.authed);
   // Grab remote-key focus the moment the PIN screen appears (and keep it
   // if focus is nowhere), so digits + OK work with no pointer click.
@@ -494,22 +662,34 @@ async function refresh() {
 
 
 const pad = $("pin-pad");
-for (const d of "1234567890") {
+for (const d of "123456789") {
   const b = document.createElement("button");
   b.textContent = d;
-  // Pointer click on a pad digit also hands focus to the PIN field, so
+  // Pointer click on a pad digit also hands focus to the PIN dots, so
   // the parent can continue with remote digit keys right away.
   b.onclick = () => { pressDigit(d); focusPinInput(); };
   pad.appendChild(b);
 }
+const padClear = document.createElement("button");
+padClear.textContent = "Xóa"; padClear.className = "pad-action";
+padClear.onclick = () => { backspacePin(); focusPinInput(); };
+pad.appendChild(padClear);
+const padZero = document.createElement("button");
+padZero.textContent = "0";
+padZero.onclick = () => { pressDigit("0"); focusPinInput(); };
+pad.appendChild(padZero);
+const padOk = document.createElement("button");
+padOk.textContent = "OK"; padOk.className = "pad-action";
+padOk.onclick = () => submitPin();
+pad.appendChild(padOk);
 function setPin(value) {
   pin = String(value).replace(/[^0-9]/g, "").slice(0, 8);
-  $("pin-display").textContent = pin ? "●".repeat(pin.length) : "••••";
+  const slots = Math.max(6, pin.length);
+  $("pin-display").textContent =
+    "●".repeat(pin.length) + "○".repeat(slots - pin.length);
 }
 function pressDigit(d) { setPin(pin + d); }
-$("pin-clear").onclick = () => { setPin(""); focusPinInput(); };
 function backspacePin() { setPin(pin.slice(0, -1)); }
-$("pin-submit").onclick = submitPin;
 async function submitPin() {
   if (!pin) return;  // OK with no digits must not burn a PIN attempt
   const {status, data} = await api("api/pin", {pin});
@@ -673,8 +853,8 @@ function renderLockBg(data) {
   if (!data.ingress) return;
   const has = !!data.lock_bg_custom;
   $("bg-status").textContent = has
-    ? "Đang dùng ảnh nền tùy ý. Lời nhắn khóa hiện chữ trắng trên ảnh."
-    : "Đang dùng nền đỏ mặc định có lời nhắn vẽ sẵn.";
+    ? "Đang dùng ảnh nền tùy ý, phủ lớp tối để chữ đọc rõ."
+    : "Đang dùng nền xanh vẽ sẵn (mặt trời, sóng) của TV Guard.";
   const thumb = $("bg-thumb");
   if (has) {
     const src = `lock-bg-custom?v=${data.lock_bg_version || 0}`;
@@ -703,7 +883,7 @@ $("btn-bg-upload").onclick = async () => {
 };
 $("btn-bg-delete").onclick = async () => {
   if (blocked("btn-bg-delete")) return;
-  if (!confirm("Xóa ảnh nền tùy ý, về nền đỏ mặc định?")) return;
+  if (!confirm("Xóa ảnh nền tùy ý, về nền mặc định?")) return;
   const {status, data} = await api("api/lock-bg/delete", {});
   message(status === 200 ? "Đã về nền mặc định." : (data.error || "Lỗi."));
   await refresh();
