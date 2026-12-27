@@ -663,6 +663,13 @@ class Handler(BaseHTTPRequestHandler):
             if action in ("bonus", "bonus15", "parent2h", "unlock", "reset_day") \
                     and was_locked and not st.get("locked"):
                 return_state = dict(st)
+            # Tắt Guard while the lock page is showing = Unlock:
+            # back to the pre-lock app/source + unmute. Not locked, or
+            # foreground is not the lock page: never navigate.
+            if action == "set_enabled" and guard.should_return_on_disable(
+                    was_locked, bool(st.get("locked")),
+                    bool(s.get("enabled")), st.get("current_app", "")):
+                return_state = dict(st)
             STORE.save()
         if action == "lock":
             SESSIONS.revoke_all()

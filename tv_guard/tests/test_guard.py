@@ -1195,3 +1195,31 @@ class TestUiRedesign030(unittest.TestCase):
         self.assertIn('button[aria-disabled="true"] { opacity:.48;',
                       self.ui)
 
+class TestDisableWhileLocked(unittest.TestCase):
+    """Tắt Guard while locked must return to the pre-lock app and
+    unmute, exactly like Unlock; otherwise never navigate."""
+
+    def test_disable_while_lock_page_showing_returns(self):
+        self.assertTrue(guard.should_return_on_disable(
+            True, False, False, "com.webos.app.browser"))
+
+    def test_no_navigation_when_not_locked_or_elsewhere(self):
+        # Not locked: disabling changes nothing on screen.
+        self.assertFalse(guard.should_return_on_disable(
+            False, False, False, "youtube.leanback.v4"))
+        # Locked but foreground escaped the lock page: no yank.
+        self.assertFalse(guard.should_return_on_disable(
+            True, False, False, "youtube.leanback.v4"))
+        # Still locked afterwards / re-enabling: no return.
+        self.assertFalse(guard.should_return_on_disable(
+            True, True, False, "com.webos.app.browser"))
+        self.assertFalse(guard.should_return_on_disable(
+            True, False, True, "com.webos.app.browser"))
+
+    def test_server_wiring(self):
+        server = (Path(__file__).resolve().parents[1] / "app"
+                  / "server.py").read_text(encoding="utf-8")
+        self.assertIn('action == "set_enabled" and '
+                      'guard.should_return_on_disable(', server)
+        self.assertIn("ENGINE.return_to_last_app(return_state)", server)
+

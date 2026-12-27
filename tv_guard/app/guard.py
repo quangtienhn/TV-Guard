@@ -497,6 +497,17 @@ def manual_unlock(state: dict) -> None:
     state["warned_2"] = False
 
 
+def should_return_on_disable(was_locked: bool, locked_after: bool,
+                             enabled_after: bool, current_app: str) -> bool:
+    """Disabling the Guard while the lock page is up must behave like
+    Unlock: send the TV back to the pre-lock app/source and unmute.
+    Only when a lock was actually showing (locked + browser in the
+    foreground); otherwise disabling must not yank the screen away
+    from whatever is being watched."""
+    return (was_locked and not locked_after and not enabled_after
+            and current_app == LOCK_BROWSER_APP)
+
+
 def return_target(state: dict):
     """Where to send the TV when a lock is lifted by bonus/parent/unlock.
 

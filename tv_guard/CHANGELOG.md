@@ -19,6 +19,10 @@
   chỉ ký cũ), bị từ chối mới thử manifest ký cổ điển cho firmware cũ.
   **Chưa kiểm chứng trên TV thật**: prompt ghép nối và click tự động có
   kích hoạt PIN không.
+- **Tắt Guard khi đang khóa = Mở khóa**: bấm Tắt Guard lúc trang khóa
+  đang hiện thì TV quay về app/nguồn đang xem trước khóa và bỏ mute,
+  giống nút Mở khóa. Không đang khóa hoặc tiền cảnh không phải trang
+  khóa thì không điều hướng gì cả.
 - **Thiết kế lại giao diện**: hệ thống lưới nút đều nhau (cùng chiều
   cao/bo góc/cỡ chữ, khoảng cách đều), chia cụm Thưởng / Điều khiển /
   Đặt lại với nhãn cụm, màu trầm hài hòa theo cụm (thưởng xanh dương,
