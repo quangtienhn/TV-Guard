@@ -13,7 +13,7 @@ import time
 from datetime import date, datetime, timedelta
 from xml.sax.saxutils import escape as xml_escape
 
-VERSION = "0.1.6"
+VERSION = "0.1.7"
 
 DEFAULT_SETTINGS = {
     "enabled": True,
@@ -39,6 +39,14 @@ DEFAULT_SETTINGS = {
     "excluded_apps": ["com.webos.app.browser"],
     # Sources (HDMI inputs etc.) that never count, e.g. ["HDMI 2"].
     "excluded_sources": [],
+    # Which apps count toward the limits:
+    #  "all"      = every foreground app except the exclusions (default,
+    #               behaviour of older versions);
+    #  "selected" = only counted_apps / counted_sources count and get
+    #               locked; everything else is free viewing.
+    "count_mode": "all",
+    "counted_apps": [],
+    "counted_sources": [],
     # Custom message drawn into the lock-screen image. Empty = default
     # message per lock reason (quota / sleep / manual).
     "lock_message": "",
@@ -108,6 +116,10 @@ def default_state(today: date) -> dict:
         # over, so bonus/parent/unlock can send the TV back there.
         "last_app": "",
         "last_source": "",
+        # Foreground apps/sources seen on the TV (app_id -> {source,
+        # last_seen}), so settings can offer them as checkboxes for
+        # count_mode="selected". Capped, oldest pruned.
+        "seen_apps": {},
         "pin": None,  # {"salt": hex, "hash": hex} or None when unset
         "pin_failed_attempts": 0,
         "pin_locked_until": 0.0,
@@ -219,13 +231,19 @@ def validate_settings_patch(incoming: dict) -> dict:
             if not ok:
                 raise ValueError(f"{key} phải dạng HH:MM.")
             cleaned[key] = f"{int(hh):02d}:{int(mm):02d}"
-    for key in ("excluded_apps", "excluded_sources"):
+    for key in ("excluded_apps", "excluded_sources",
+                "counted_apps", "counted_sources"):
         if key in incoming:
             value = incoming[key]
             if not isinstance(value, list) or not all(
                     isinstance(v, str) for v in value):
                 raise ValueError(f"{key} phải là danh sách chuỗi.")
-            cleaned[key] = [v.strip() for v in value if v.strip()]
+            cleaned[key] = list(dict.fromkeys(
+                v.strip() for v in value if v.strip()))[:50]
+    if "count_mode" in incoming:
+        if incoming["count_mode"] not in ("all", "selected"):
+            raise ValueError('count_mode phải là "all" hoặc "selected".')
+        cleaned["count_mode"] = incoming["count_mode"]
     if "lock_message" in incoming:
         cleaned["lock_message"] = str(incoming["lock_message"] or "")[:200]
     if "bonus_options" in incoming:
@@ -260,7 +278,32 @@ def is_counted(settings: dict, tv_state: str, app_id: str, source: str) -> bool:
         return False
     if source and source in settings.get("excluded_sources", []):
         return False
+    if settings.get("count_mode") == "selected":
+        # Only ticked apps/sources count (and get pulled back when
+        # locked); anything else is free, uncounted viewing.
+        return bool((app_id and app_id in settings.get("counted_apps", []))
+                    or (source and source in settings.get("counted_sources", [])))
     return True
+
+
+SEEN_APPS_CAP = 30
+
+
+def record_seen(state: dict, app_id: str, source: str, now_epoch: float) -> None:
+    """Remember a foreground app/source for the settings checkbox list.
+    The lock-page browser is never recorded (it must stay excluded)."""
+    if app_id == LOCK_BROWSER_APP:
+        return
+    key = app_id or (f"source:{source}" if source else "")
+    if not key:
+        return
+    seen = state.setdefault("seen_apps", {})
+    if not isinstance(seen, dict):
+        seen = state["seen_apps"] = {}
+    seen[key] = {"source": source or "", "last_seen": now_epoch}
+    while len(seen) > SEEN_APPS_CAP:
+        oldest = min(seen, key=lambda k: seen[k].get("last_seen", 0))
+        del seen[oldest]
 
 
 def rollover(state: dict, today: date) -> bool:
@@ -292,11 +335,15 @@ def tick(settings: dict, state: dict, now: datetime, tv_state: str,
     # Migration: state files from before v0.1.6 lack the session fields.
     state.setdefault("session_used_seconds", 0.0)
     state.setdefault("session_last_counted_epoch", 0.0)
+    state.setdefault("seen_apps", {})  # migration: pre-v0.1.7 state
     state["current_app"] = app_id or ""
     state["current_source"] = source or ""
     now_epoch = now.timestamp()
     tv_on = (tv_state or "").lower() not in TV_OFF_STATES
+    state["tv_on"] = tv_on
     counted = is_counted(settings, tv_state, app_id, source)
+    if tv_on:
+        record_seen(state, app_id, source, now_epoch)
     if counted and app_id != LOCK_BROWSER_APP:
         state["last_app"] = app_id or ""
         state["last_source"] = source or ""
@@ -394,6 +441,14 @@ def add_bonus(state: dict, minutes: int, settings: dict | None = None,
         elif effective_remaining_minutes(settings, state, day) > 0:
             state["locked"] = False
             state["lock_reason"] = ""
+
+
+def reset_bonus(state: dict) -> None:
+    """Take back all bonus minutes granted today. If that puts usage
+    back over a limit, the next tick locks by the normal logic."""
+    state["bonus_minutes"] = 0
+    state["warned_10"] = False
+    state["warned_2"] = False
 
 
 def start_parent_mode(state: dict, now_epoch: float, hours: float = 2.0) -> None:

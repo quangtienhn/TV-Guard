@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.1.7
+
+- **PIN trên TV, thử hướng mạnh hơn**: ô nhập PIN nay là ô hiển thị thật
+  (type=password, hiện chấm, viền focus rõ) với autofocus, tự focus lại
+  khi màn hình PIN hiện và mỗi giây nếu focus bị mất, click bất cứ đâu
+  trên màn hình khóa cũng focus vào ô PIN (dự phòng 1 click, không cần
+  ngắm nút "Hiện bàn phím"). Ô ẩn của 0.1.6 đã kiểm chứng trên TV thật
+  là chưa đủ. **Giới hạn thật:** nếu trình duyệt webOS vẫn đòi thao tác
+  người dùng (user gesture) mới cấp phím số cho trang, trang web không
+  giải quyết triệt để được — phương án chắc chắn là app `.ipk` native
+  cài lên TV (phase 2, chưa làm).
+- **Nút "Mở khóa" lên đầu** hàng thao tác (trước các nút thưởng), chỉ
+  hiện khi đang khóa, cả panel HA lẫn trang TV.
+- **Đặt lại giờ thưởng**: nút đưa tổng phút thưởng hôm nay về 0, hiện
+  số phút đang thưởng, có hỏi xác nhận; bỏ thưởng mà hết giờ thì khóa
+  lại theo logic thường.
+- **Chọn app được tính giờ**: chế độ "Tất cả app" (mặc định, như cũ) hoặc
+  "Chỉ các app đã tick" — cài đặt liệt kê các app/cổng từng thấy trên TV
+  dạng checkbox (ghi nhớ tối đa 30 app gần nhất), thêm được `app_id` thủ
+  công. App không tick xem tự do, không tính giờ, không bị kéo về khi
+  khóa hết giờ; khóa thủ công vẫn khóa mọi app, giờ ngủ giữ nguyên.
+  Panel hiện app đang xem có đang tính giờ hay không.
+- **Giao diện sáng/tối theo hệ thống** (`prefers-color-scheme`) cho panel
+  và trang cài đặt; màn hình khóa đỏ giữ nguyên dễ đọc ở cả hai.
+
 ## 0.1.6
 
 - Sửa nhập PIN trên TV phải di chuột bấm "Hiện bàn phím" trước mới bấm

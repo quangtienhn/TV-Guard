@@ -10,10 +10,12 @@ Chỉnh được **cả từ TV lẫn từ Home Assistant**, có **mã PIN** ch�
 > parents adjust settings from the TV (PIN-protected, verified server-side)
 > or from Home Assistant. No cloud, Python stdlib only.
 
-## Tính năng (v0.1.6)
+## Tính năng (v0.1.7)
 
-- Đếm phút xem theo app đang mở trên TV (qua entity `webostv` trong HA),
-  loại trừ được app/cổng HDMI (vd trình duyệt, HDMI cắm TVBox).
+- Đếm phút xem theo app đang mở trên TV (qua entity `webostv` trong HA).
+  Chọn được **app nào tính giờ**: tất cả app trừ danh sách loại trừ
+  (mặc định), hoặc chỉ các app đã tick trong cài đặt (app từng mở trên TV
+  tự hiện dạng checkbox; app không tick xem tự do không tính giờ).
 - Hai hạn mức song song, mỗi loại riêng **ngày thường / cuối tuần**:
   **hạn mức 1 lần xem (phiên)** và **hạn mức cả ngày** cộng dồn các lần
   xem (vd phiên 30 phút, ngày 2 giờ). Lần xem chưa hết mà tắt nghỉ đủ
@@ -29,9 +31,10 @@ Chỉnh được **cả từ TV lẫn từ Home Assistant**, có **mã PIN** ch�
   **kéo về trang khóa** (watchdog enforce mọi trạng thái khóa; khóa thủ công
   kéo về cả từ app loại trừ). Thoát khóa xem tiếp vẫn **tính vào hạn mức**.
 - **Thưởng nhiều mức** (mặc định +10/+15/+20/+30/+45 phút, chỉnh được
-  trong cài đặt, cộng vào cả hạn mức phiên lẫn ngày), **chế độ bố mẹ xem
-  2 giờ** (không tính giờ, không khóa),
-  khóa ngay / mở khóa / bật-tắt Guard.
+  trong cài đặt, cộng vào cả hạn mức phiên lẫn ngày) và nút **đặt lại
+  giờ thưởng** về 0, **chế độ bố mẹ xem 2 giờ** (không tính giờ, không
+  khóa), khóa ngay / mở khóa (nút mở khóa đứng đầu khi đang khóa) /
+  bật-tắt Guard. Giao diện **sáng/tối theo hệ thống**.
 - Chỉnh cài đặt từ **panel TV Guard trong sidebar HA** hoặc **ngay trên TV**
   (nhập PIN bằng remote: phím số, mũi tên, OK).
 - Trạng thái mirror sang HA: `sensor.tv_guard_used_minutes`,

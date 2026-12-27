@@ -6,29 +6,46 @@
 <title>TV Guard</title>
 <style>
   * { box-sizing: border-box; }
-  body { margin:0; font-family: sans-serif; background:#101418; color:#f2f5f7;
-         font-size:24px; }
-  body.locked { background:#8f0f0f; }
+  /* Light/dark follows the system (HA app / TV browser) setting. */
+  :root { --bg:#101418; --fg:#f2f5f7; --card:rgba(255,255,255,.08);
+          --muted:#b9c4cc; --btn2:#39434c; --btn2-fg:#fff;
+          --input-bg:#fff; --input-fg:#111; color-scheme: dark; }
+  @media (prefers-color-scheme: light) {
+    :root { --bg:#f2f5f7; --fg:#16222c; --card:rgba(10,30,50,.07);
+            --muted:#51636f; --btn2:#d8e0e7; --btn2-fg:#16222c;
+            --input-bg:#fff; --input-fg:#111; color-scheme: light; }
+  }
+  body { margin:0; font-family: sans-serif; background:var(--bg);
+         color:var(--fg); font-size:24px; }
+  body.locked { background:#8f0f0f; color:#fff; }
   main { max-width:1100px; margin:0 auto; padding:32px; }
   h1 { font-size:52px; margin:0 0 8px; }
   h2 { font-size:32px; margin:32px 0 12px; }
   .big { font-size:40px; font-weight:700; }
-  .muted { color:#b9c4cc; }
+  .muted { color:var(--muted); }
   body.locked .muted { color:#ffd9d9; }
-  .card { background:rgba(255,255,255,.08); border-radius:16px; padding:24px;
+  .card { background:var(--card); border-radius:16px; padding:24px;
           margin:16px 0; }
   button, input, select { font-size:26px; padding:14px 22px; margin:6px;
     border-radius:12px; border:3px solid transparent; }
   button { background:#1f6feb; color:#fff; cursor:pointer; }
-  button.secondary { background:#39434c; }
+  button.secondary { background:var(--btn2); color:var(--btn2-fg); }
   button.danger { background:#c62828; }
   button:focus, input:focus, select:focus {
     outline:none; border-color:#ffd54f; box-shadow:0 0 0 4px rgba(255,213,79,.5); }
   label { display:block; margin:14px 0 4px; }
+  input[type=number], input[type=time], input[type=text], input[type=password],
+  select { background:var(--input-bg); color:var(--input-fg); }
   input[type=number], input[type=time], input[type=text], input[type=password] {
-    background:#fff; color:#111; width:260px; }
+    width:260px; }
   input[type=text].wide { width:640px; max-width:90%; }
-  .pin-display { font-size:56px; letter-spacing:18px; min-height:72px; }
+  /* Visible PIN field: a real input the webOS browser can focus, so
+     remote digit keys land in it. Password masking shows dots only. */
+  #pin-input { font-size:52px; letter-spacing:16px; text-align:center;
+               width:340px; max-width:90%; }
+  body.compact #pin-input { font-size:26px; letter-spacing:8px; width:220px; }
+  #seen-apps label { display:block; margin:6px 0; }
+  #seen-apps .app-id { color:var(--muted); font-size:.82em; }
   .hidden { display:none; }
   #msg { min-height:36px; color:#ffd54f; font-weight:700; }
 
@@ -66,7 +83,7 @@
   body.locked #pin-view { background:rgba(0,0,0,.55); text-align:center;
                           margin:0 0 6vh; padding:20px 24px 26px; }
   body.locked #pin-view h2 { margin:0 0 6px; font-size:34px; }
-  body.locked .pin-display { font-size:52px; min-height:64px; }
+  body.locked #pin-input { font-size:56px; }
   body.locked #pin-pad { display:grid; grid-template-columns:repeat(5, 1fr);
                          gap:10px; max-width:640px; margin:10px auto; }
   body.locked #pin-pad button { margin:0; padding:16px 0; font-size:34px;
@@ -81,12 +98,10 @@
   body.locked #pin-pad, body.locked #pin-clear, body.locked #pin-submit {
     display:none; }
   body.locked.show-pad #pin-pad { display:grid; }
-  /* Invisible PIN capture input: the webOS browser only delivers remote
-     digit keys to the page once web content holds focus. Focusing this
-     input as soon as the lock screen shows makes digits + OK work
-     immediately, with no pointer click on "Hiện bàn phím" first. */
-  #pin-capture { position:absolute; opacity:0; width:1px; height:1px;
-                 padding:0; margin:0; border:none; }
+  /* The visible PIN input is autofocused (and refocused while the PIN
+     screen is up) so remote digits + OK work with no pointer click.
+     If webOS still demands a user gesture before delivering digit
+     keys, a click anywhere on the lock screen focuses it too. */
   #bonus-buttons button { margin-right:2px; }
   body.locked.show-pad #pin-clear, body.locked.show-pad #pin-submit {
     display:inline-block; }
@@ -104,8 +119,8 @@
 
   <section id="pin-view" class="hidden card">
     <h2>Nhập mã PIN của bố mẹ</h2>
-    <div class="pin-display" id="pin-display">····</div>
-    <input id="pin-capture" type="tel" inputmode="numeric" autocomplete="off"
+    <input id="pin-input" type="password" inputmode="numeric" autofocus
+           autocomplete="off" maxlength="8" placeholder="••••"
            aria-label="Nhập mã PIN bằng phím số trên remote">
     <p id="pin-hint">Bấm số trên remote, nhấn OK để mở</p>
     <div id="pin-pad"></div>
@@ -119,11 +134,12 @@
       <div class="big" id="status-line">Đang tải…</div>
       <div class="muted" id="status-detail"></div>
       <div>
+        <button id="btn-unlock" class="hidden">🔓 Mở khóa</button>
         <span id="bonus-buttons"></span>
+        <button id="btn-reset-bonus" class="secondary">↩ Đặt lại giờ thưởng</button>
         <button id="btn-parent">👔 Bố mẹ xem 2 giờ</button>
         <button id="btn-parent-off" class="secondary">Tắt chế độ bố mẹ</button>
         <button id="btn-lock" class="danger">🔒 Khóa ngay</button>
-        <button id="btn-unlock" class="secondary">Mở khóa</button>
         <button id="btn-enabled" class="secondary">Bật/tắt Guard</button>
       </div>
     </div>
@@ -154,6 +170,14 @@
       <label><input type="checkbox" id="set-sleep-enabled"> Bật giờ ngủ</label>
       <label>Giờ ngủ bắt đầu <input type="time" id="set-sleep-start"></label>
       <label>Giờ ngủ kết thúc <input type="time" id="set-sleep-end"></label>
+      <label>App nào được tính giờ / bị khóa
+        <select id="set-count-mode">
+          <option value="all">Tất cả app (trừ app loại trừ bên dưới)</option>
+          <option value="selected">Chỉ các app đã tick bên dưới</option>
+        </select></label>
+      <div id="seen-apps"></div>
+      <label>Thêm app_id tính giờ thủ công (cách nhau dấu phẩy, nếu app chưa từng mở)
+        <input type="text" class="wide" id="set-counted-manual"></label>
       <label>App loại trừ (app_id, cách nhau dấu phẩy)
         <input type="text" class="wide" id="set-excluded-apps"></label>
       <label>Cổng/nguồn loại trừ (cách nhau dấu phẩy, vd HDMI 2)
@@ -219,8 +243,9 @@ async function refresh() {
   // if focus is nowhere), so digits + OK work with no pointer click.
   const pinVisibleNow = !data.authed && data.pin_set;
   if (pinVisibleNow && (!wasPinVisible
+      || !document.activeElement
       || document.activeElement === document.body)) {
-    focusPinCapture();
+    focusPinInput();
   }
   wasPinVisible = pinVisibleNow;
   if (!data.pin_set && !data.ingress) {
@@ -235,6 +260,12 @@ async function refresh() {
         ` · còn ${Math.max(0, data.remaining_minutes)} phút`
       : `Đã xem ${data.used_minutes} / ${data.limit_minutes} phút · còn ${Math.max(0, data.remaining_minutes)} phút`;
     renderBonusButtons(data.bonus_options || []);
+    // Unlock sits first in the action row, shown only while locked.
+    show("btn-unlock", !!data.locked);
+    const bonus = data.bonus_minutes || 0;
+    $("btn-reset-bonus").textContent =
+      `↩ Đặt lại giờ thưởng (đang +${bonus} phút)`;
+    $("btn-reset-bonus").disabled = bonus <= 0;
     $("status-detail").textContent =
       `App đang xem: ${data.current_app || "—"} · Nguồn: ${data.current_source || "—"}` +
       (data.parent_mode ? " · Đang chế độ bố mẹ" : "") +
@@ -243,6 +274,8 @@ async function refresh() {
         : data.lock_reason === "sleep" ? "giờ ngủ"
         : data.lock_reason === "session" ? "hết giờ phiên này"
         : "hết giờ hôm nay") + ")" : "") +
+      " · " + (data.counted_now ? "Đang tính giờ" : "Không tính giờ") +
+      (data.count_mode === "selected" ? " (chỉ app đã chọn)" : "") +
       (data.enabled ? "" : " · Guard đang TẮT");
     $("btn-enabled").textContent = data.enabled ? "Tắt Guard" : "Bật Guard";
     // On the TV (after PIN login) changing the PIN needs the current PIN.
@@ -252,7 +285,9 @@ async function refresh() {
     $("pin-setup-title").textContent = data.ingress
       ? (data.pin_set ? "Đặt lại PIN khi quên" : "Đặt mã PIN lần đầu")
       : "Đổi mã PIN";
-    if (data.settings && document.activeElement.tagName !== "INPUT") {
+    if (data.settings
+        && !["INPUT", "SELECT", "TEXTAREA"].includes(
+             document.activeElement.tagName)) {
       $("set-weekday").value = data.settings.weekday_limit_minutes;
       $("set-weekend").value = data.settings.weekend_limit_minutes;
       $("set-session-weekday").value = (data.settings.session_limit_weekday || 0);
@@ -266,7 +301,9 @@ async function refresh() {
       $("set-excluded-apps").value = (data.settings.excluded_apps || []).join(", ");
       $("set-excluded-sources").value = (data.settings.excluded_sources || []).join(", ");
       $("set-lock-message").value = data.settings.lock_message || "";
+      $("set-count-mode").value = data.settings.count_mode || "all";
     }
+    if (data.settings) renderSeenApps(data);
   }
 }
 
@@ -278,25 +315,23 @@ for (const d of "1234567890") {
   b.onclick = () => pressDigit(d);
   pad.appendChild(b);
 }
-function pressDigit(d) {
-  if (pin.length < 8) pin += d;
-  $("pin-display").textContent = "●".repeat(pin.length) || "····";
+function setPin(value) {
+  pin = String(value).replace(/[^0-9]/g, "").slice(0, 8);
+  if ($("pin-input").value !== pin) $("pin-input").value = pin;
 }
-$("pin-clear").onclick = () => { pin = ""; $("pin-display").textContent = "····"; };
-function backspacePin() {
-  pin = pin.slice(0, -1);
-  $("pin-display").textContent = "●".repeat(pin.length) || "····";
-}
+function pressDigit(d) { setPin(pin + d); }
+$("pin-clear").onclick = () => { setPin(""); focusPinInput(); };
+function backspacePin() { setPin(pin.slice(0, -1)); }
 $("btn-show-pad").onclick = () => {
   const shown = document.body.classList.toggle("show-pad");
   $("btn-show-pad").textContent = shown ? "Ẩn bàn phím" : "Hiện bàn phím";
-  focusPinCapture();
+  focusPinInput();
 };
 $("pin-submit").onclick = submitPin;
 async function submitPin() {
   if (!pin) return;  // OK with no digits must not burn a PIN attempt
   const {status, data} = await api("api/pin", {pin});
-  pin = ""; $("pin-display").textContent = "····";
+  setPin("");
   message(status === 200 ? "" : (data.message || "Không mở được."));
   await refresh(); focusFirst();
 }
@@ -324,6 +359,54 @@ $("btn-parent").onclick = () => action("parent2h");
 $("btn-parent-off").onclick = () => action("parent_off");
 $("btn-lock").onclick = () => action("lock");
 $("btn-unlock").onclick = () => action("unlock");
+$("btn-reset-bonus").onclick = () => {
+  const bonus = (lastStatus && lastStatus.bonus_minutes) || 0;
+  if (confirm(`Đặt lại giờ thưởng về 0? Đang thưởng +${bonus} phút, ` +
+              "bỏ hết có thể khóa TV ngay nếu đã hết giờ.")) {
+    action("reset_bonus");
+  }
+};
+let renderedSeenKey = "";
+function renderSeenApps(data) {
+  const countedApps = data.settings.counted_apps || [];
+  const countedSources = data.settings.counted_sources || [];
+  const seen = data.seen_apps || [];
+  const key = JSON.stringify([seen.map(a => a.app_id), countedApps,
+                              countedSources]);
+  if (key === renderedSeenKey) return;  // keep unsaved checkbox edits
+  renderedSeenKey = key;
+  const box = $("seen-apps");
+  box.innerHTML = "";
+  const entries = seen.map(a => a.app_id.startsWith("source:")
+    ? {kind: "source", value: a.app_id.slice(7), label: a.app_id.slice(7)}
+    : {kind: "app", value: a.app_id, label: a.source || a.app_id});
+  for (const app of countedApps)
+    if (!entries.some(e => e.kind === "app" && e.value === app))
+      entries.push({kind: "app", value: app, label: app});
+  for (const src of countedSources)
+    if (!entries.some(e => e.kind === "source" && e.value === src))
+      entries.push({kind: "source", value: src, label: src});
+  if (!entries.length) {
+    box.innerHTML = '<p class="muted">Chưa thấy app nào trên TV. ' +
+      'Mở app trên TV một lúc rồi quay lại đây để tick.</p>';
+    return;
+  }
+  for (const e of entries) {
+    const label = document.createElement("label");
+    const cb = document.createElement("input");
+    cb.type = "checkbox"; cb.dataset.kind = e.kind; cb.value = e.value;
+    cb.checked = e.kind === "app"
+      ? countedApps.includes(e.value) : countedSources.includes(e.value);
+    label.appendChild(cb);
+    label.appendChild(document.createTextNode(" Tính giờ: " + e.label + " "));
+    if (e.label !== e.value) {
+      const span = document.createElement("span");
+      span.className = "app-id"; span.textContent = "(" + e.value + ")";
+      label.appendChild(span);
+    }
+    box.appendChild(label);
+  }
+}
 $("btn-enabled").onclick = () =>
   action("set_enabled", {enabled: !(lastStatus && lastStatus.enabled)});
 $("btn-reset-usage").onclick = () => action("reset_usage");
@@ -332,7 +415,11 @@ $("btn-set-pin").onclick = async () => {
     current_pin: $("pin-current").value, new_pin: $("pin-new").value});
   $("pin-current").value = ""; $("pin-new").value = "";
 };
-$("btn-save-settings").onclick = () => action("update_settings", {settings: {
+$("btn-save-settings").onclick = () => {
+  const checked = [...document.querySelectorAll("#seen-apps input:checked")];
+  const manual = $("set-counted-manual").value.split(",")
+    .map(x => x.trim()).filter(Boolean);
+  action("update_settings", {settings: {
   weekday_limit_minutes: Number($("set-weekday").value),
   weekend_limit_minutes: Number($("set-weekend").value),
   session_limit_weekday: Number($("set-session-weekday").value),
@@ -345,38 +432,55 @@ $("btn-save-settings").onclick = () => action("update_settings", {settings: {
   excluded_apps: $("set-excluded-apps").value.split(",").map(s => s.trim()).filter(Boolean),
   excluded_sources: $("set-excluded-sources").value.split(",").map(s => s.trim()).filter(Boolean),
   lock_message: $("set-lock-message").value.trim(),
-}});
+  count_mode: $("set-count-mode").value,
+  counted_apps: [...new Set(checked.filter(c => c.dataset.kind === "app")
+    .map(c => c.value).concat(manual))],
+  counted_sources: checked.filter(c => c.dataset.kind === "source")
+    .map(c => c.value),
+  }}).then(() => { renderedSeenKey = ""; $("set-counted-manual").value = ""; });
+};
 
 // Remote navigation: arrows move focus, digits type the PIN, OK = click.
 function focusables() {
   return [...document.querySelectorAll("button, input")]
-    .filter(el => el.offsetParent !== null && el.id !== "pin-capture");
+    .filter(el => el.offsetParent !== null && el.id !== "pin-input");
 }
-function focusPinCapture() {
-  const el = $("pin-capture");
+function focusPinInput() {
+  const el = $("pin-input");
   if (el) el.focus({preventScroll: true});
 }
 function focusFirst() {
-  if (!$("pin-view").classList.contains("hidden")) { focusPinCapture(); return; }
+  if (!$("pin-view").classList.contains("hidden")) { focusPinInput(); return; }
   const f = focusables(); if (f.length) f[0].focus();
 }
-// Fallback: if the browser delivers digits as text input instead of
-// keydown (some webOS builds), take them from the capture input.
-$("pin-capture").addEventListener("input", ev => {
-  for (const ch of ev.target.value.replace(/[^0-9]/g, "")) pressDigit(ch);
-  ev.target.value = "";
+// Digits typed straight into the focused PIN field (the normal path
+// once webOS grants focus) sync into the PIN buffer.
+$("pin-input").addEventListener("input", ev => setPin(ev.target.value));
+// Fallback: one click anywhere on the lock screen (no aiming at a
+// button) focuses the PIN field.
+document.addEventListener("click", ev => {
+  if (!$("pin-view").classList.contains("hidden")
+      && !["BUTTON", "INPUT", "SELECT"].includes(ev.target.tagName)) {
+    focusPinInput();
+  }
 });
-// Clicking anywhere on the PIN card (not a button) refocuses capture.
-$("pin-view").addEventListener("click", ev => {
-  if (ev.target.tagName !== "BUTTON") focusPinCapture();
-});
+// Keep focus while the PIN screen is up (status refreshes must not
+// drop it), but never steal focus from buttons/settings the parent
+// deliberately moved to.
+setInterval(() => {
+  if (!$("pin-view").classList.contains("hidden")
+      && (!document.activeElement
+          || document.activeElement === document.body)) {
+    focusPinInput();
+  }
+}, 1000);
 document.addEventListener("keydown", ev => {
   const items = focusables();
   const idx = items.indexOf(document.activeElement);
   const code = ev.keyCode || ev.which || 0;
   const pinVisible = !$("pin-view").classList.contains("hidden")
     && (document.activeElement.tagName !== "INPUT"
-        || document.activeElement.id === "pin-capture");
+        || document.activeElement.id === "pin-input");
   // Remote digit keys: ev.key, main row 48-57, numpad 96-105. The webOS
   // remote may send any of these depending on model/browser.
   let digit = null;

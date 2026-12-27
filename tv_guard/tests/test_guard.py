@@ -643,32 +643,37 @@ class TestBonusOptions(unittest.TestCase):
         self.assertIn('bonus_options: $("set-bonus-options").value', ui)
 
 
-class TestPinCaptureFocus(unittest.TestCase):
-    """Regression: on the real TV, remote digits did nothing until the
-    user pointer-clicked "Hiện bàn phím" — the page held no focus the
-    webOS browser would deliver keys to. The lock screen must focus the
-    invisible PIN capture input as soon as it appears."""
+class TestPinInputFocus(unittest.TestCase):
+    """Regression x2: on the real TV remote digits still did nothing
+    until the user pointer-clicked "Hiện bàn phím" — the invisible
+    capture input (v0.1.6) was not enough for the webOS browser. The
+    PIN field is now a real visible password input, autofocused and
+    refocused while the PIN screen is up."""
 
     @classmethod
     def setUpClass(cls):
         cls.ui = (Path(__file__).resolve().parents[1] / "app" / "ui.html").read_text(
             encoding="utf-8")
 
-    def test_capture_input_exists_and_is_focusable(self):
-        self.assertIn('id="pin-capture"', self.ui)
-        self.assertIn("#pin-capture { position:absolute; opacity:0;", self.ui)
-        # display:none would make it unfocusable; it must not be hidden so.
-        self.assertNotIn("#pin-capture { display:none", self.ui)
+    def test_visible_pin_input_with_autofocus(self):
+        self.assertIn('id="pin-input" type="password"', self.ui)
+        self.assertIn("autofocus", self.ui)
+        self.assertNotIn('id="pin-capture"', self.ui)
+        self.assertIn("#pin-input { font-size:52px;", self.ui)
 
-    def test_capture_focused_when_pin_screen_appears(self):
-        self.assertIn("function focusPinCapture()", self.ui)
+    def test_focused_when_pin_screen_appears_and_refocused(self):
+        self.assertIn("function focusPinInput()", self.ui)
         self.assertIn("if (pinVisibleNow && (!wasPinVisible", self.ui)
-        self.assertIn("focusPinCapture();", self.ui)
+        # Periodic refocus only when focus is nowhere (never steals
+        # focus from settings/buttons).
+        self.assertIn("document.activeElement === document.body", self.ui)
+        self.assertIn("}, 1000);", self.ui)
 
-    def test_keydown_capture_phase_and_capture_input_context(self):
+    def test_click_anywhere_focuses_and_input_syncs(self):
+        self.assertIn('document.addEventListener("click"', self.ui)
+        self.assertIn('$("pin-input").addEventListener("input"', self.ui)
         self.assertIn("}, true);  // capture phase", self.ui)
-        self.assertIn('document.activeElement.id === "pin-capture"', self.ui)
-        self.assertIn('$("pin-capture").addEventListener("input"', self.ui)
+        self.assertIn('document.activeElement.id === "pin-input"', self.ui)
 
     def test_session_status_line_and_settings_fields(self):
         self.assertIn("Phiên này: ${data.session_used_minutes}", self.ui)
@@ -676,3 +681,140 @@ class TestPinCaptureFocus(unittest.TestCase):
         self.assertIn('id="set-session-weekend"', self.ui)
         self.assertIn('id="set-session-gap"', self.ui)
         self.assertIn("hết giờ phiên này", self.ui)
+
+
+class TestCountMode(unittest.TestCase):
+    def test_all_mode_counts_everything_except_excluded(self):
+        s, st = fresh()
+        self.assertEqual(s["count_mode"], "all")
+        guard.tick(s, st, at(28, 10), "playing", "netflix", "Netflix", 60)
+        guard.tick(s, st, at(28, 10), "playing", "com.webos.app.browser", "", 60)
+        self.assertEqual(st["used_seconds"], 60)
+
+    def test_selected_mode_only_ticked_apps_count(self):
+        s, st = fresh()
+        s["count_mode"] = "selected"
+        s["counted_apps"] = ["youtube.leanback.v4"]
+        guard.tick(s, st, at(28, 10), "playing", "netflix", "Netflix", 60)
+        self.assertEqual(st["used_seconds"], 0)  # free viewing
+        guard.tick(s, st, at(28, 10), "playing", "youtube.leanback.v4",
+                   "YouTube", 60)
+        self.assertEqual(st["used_seconds"], 60)
+
+    def test_selected_mode_source_and_exclusion_wins(self):
+        s, st = fresh()
+        s["count_mode"] = "selected"
+        s["counted_sources"] = ["HDMI 1"]
+        s["counted_apps"] = ["youtube.leanback.v4"]
+        s["excluded_apps"] = ["youtube.leanback.v4"]
+        self.assertTrue(guard.is_counted(s, "playing", "hdmi", "HDMI 1"))
+        self.assertFalse(guard.is_counted(
+            s, "playing", "youtube.leanback.v4", "YouTube"))
+
+    def test_selected_mode_unticked_app_not_pulled_back(self):
+        s, st = fresh()
+        s["count_mode"] = "selected"
+        s["counted_apps"] = ["youtube.leanback.v4"]
+        st["used_seconds"] = 999 * 60
+        actions = guard.tick(s, st, at(28, 10), "playing", "netflix",
+                             "Netflix", 5)
+        self.assertIn("lock", actions)  # quota gone, lock engages
+        actions = guard.tick(s, st, at(28, 10, 1), "playing", "netflix",
+                             "Netflix", 5)
+        self.assertNotIn("enforce_lock", actions)  # unticked = free
+        actions = guard.tick(s, st, at(28, 10, 2), "playing",
+                             "youtube.leanback.v4", "YouTube", 5)
+        self.assertIn("enforce_lock", actions)
+
+    def test_manual_lock_still_locks_everything(self):
+        s, st = fresh()
+        s["count_mode"] = "selected"
+        guard.manual_lock(st)
+        actions = guard.tick(s, st, at(28, 10), "playing", "netflix",
+                             "Netflix", 5)
+        self.assertIn("enforce_lock", actions)
+
+    def test_seen_apps_recorded_capped_and_browser_skipped(self):
+        s, st = fresh()
+        guard.tick(s, st, at(28, 10), "playing", "youtube.leanback.v4",
+                   "YouTube AdFree", 5)
+        guard.tick(s, st, at(28, 10), "playing", "com.webos.app.browser",
+                   "", 5)
+        guard.tick(s, st, at(28, 10), "playing", "", "HDMI 2", 5)
+        self.assertIn("youtube.leanback.v4", st["seen_apps"])
+        self.assertEqual(
+            st["seen_apps"]["youtube.leanback.v4"]["source"], "YouTube AdFree")
+        self.assertNotIn("com.webos.app.browser", st["seen_apps"])
+        self.assertIn("source:HDMI 2", st["seen_apps"])
+        for i in range(40):
+            guard.record_seen(st, f"app{i}", "", 1000.0 + i)
+        self.assertLessEqual(len(st["seen_apps"]), guard.SEEN_APPS_CAP)
+
+    def test_old_state_without_seen_apps_migrates(self):
+        s, st = fresh()
+        del st["seen_apps"]
+        guard.tick(s, st, at(28, 10), "playing", "netflix", "Netflix", 5)
+        self.assertIn("netflix", st["seen_apps"])
+
+    def test_validate_count_mode_patch(self):
+        cleaned = guard.validate_settings_patch(
+            {"count_mode": "selected",
+             "counted_apps": ["a", "a", " b "],
+             "counted_sources": ["HDMI 1"]})
+        self.assertEqual(cleaned["count_mode"], "selected")
+        self.assertEqual(cleaned["counted_apps"], ["a", "b"])
+        with self.assertRaises(ValueError):
+            guard.validate_settings_patch({"count_mode": "sometimes"})
+
+
+class TestResetBonusAndUi017(unittest.TestCase):
+    def test_reset_bonus_zeroes_and_relocks_via_tick(self):
+        s, st = fresh()
+        st["used_seconds"] = 70 * 60
+        guard.add_bonus(st, 30, s, at(28, 10).date())
+        self.assertEqual(st["bonus_minutes"], 30)
+        guard.reset_bonus(st)
+        self.assertEqual(st["bonus_minutes"], 0)
+        actions = guard.tick(s, st, at(28, 10), "playing",
+                             "youtube.leanback.v4", "YouTube", 5)
+        self.assertIn("lock", actions)
+        self.assertEqual(st["lock_reason"], "quota")
+
+    @classmethod
+    def setUpClass(cls):
+        root = Path(__file__).resolve().parents[2]
+        cls.ui = (root / "tv_guard" / "app" / "ui.html").read_text(
+            encoding="utf-8")
+        cls.server = (root / "tv_guard" / "app" / "server.py").read_text(
+            encoding="utf-8")
+
+    def test_unlock_button_first_and_only_when_locked(self):
+        self.assertLess(self.ui.index('id="btn-unlock"'),
+                        self.ui.index('id="bonus-buttons"'))
+        self.assertIn('show("btn-unlock", !!data.locked)', self.ui)
+
+    def test_reset_bonus_wiring_with_confirm(self):
+        self.assertIn('id="btn-reset-bonus"', self.ui)
+        self.assertIn('action("reset_bonus")', self.ui)
+        self.assertIn("confirm(", self.ui)
+        self.assertIn('elif action == "reset_bonus":', self.server)
+        self.assertIn('"bonus_minutes": int(st["bonus_minutes"])', self.server)
+
+    def test_app_selection_ui_wiring(self):
+        self.assertIn('id="set-count-mode"', self.ui)
+        self.assertIn('id="seen-apps"', self.ui)
+        self.assertIn('id="set-counted-manual"', self.ui)
+        self.assertIn("renderSeenApps(data)", self.ui)
+        self.assertIn('"counted_now": guard.is_counted(', self.server)
+        self.assertIn('"seen_apps"', self.server)
+
+    def test_light_dark_follows_system(self):
+        self.assertIn("@media (prefers-color-scheme: light)", self.ui)
+        self.assertIn("background:var(--bg)", self.ui)
+        # Lock screen stays dark/red readable in both schemes.
+        self.assertIn("body.locked { background:#8f0f0f; color:#fff; }",
+                      self.ui)
+
+
+if __name__ == "__main__":
+    unittest.main()
