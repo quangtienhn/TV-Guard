@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.3.2
+
+- **Auto-click chờ trang khóa lên tiền cảnh**: test thật 0.3.1 cho thấy
+  nút **Gửi click thử** làm con trỏ di chuyển rồi click (chuỗi kích
+  hoạt đúng), nhưng màn hình khóa hiện ra lại không có click tự động.
+  Nguyên nhân: `current_app` chỉ cập nhật theo vòng poll ~5 giây của
+  HA, nên worker kiểm tra cố định sau 1,8 giây vẫn thấy app cũ trước
+  khóa (YouTube...) và tự hủy im lặng. Từ 0.3.2 worker chờ theo nhịp
+  1 giây, tối đa 20 giây, tới khi vẫn đang khóa **và** trình duyệt đã
+  ở tiền cảnh mới gửi chuỗi kích hoạt; mở khóa giữa chừng thì hủy
+  ngay, hết 20 giây chưa thấy trình duyệt thì thôi. Log add-on ghi mọi
+  nhánh để đối chiếu: `ssap auto-click scheduled / waiting
+  foreground=<app> / pointer activation sent / cancelled: <lý do> /
+  timeout`. Worker đang chờ không bị watchdog relaunch thay thế, và
+  nút Gửi click thử không chạm vào throttle chống spam nên test ngay
+  trước khi khóa thật không nuốt mất click của lần khóa.
+  **Chưa kiểm chứng trên TV thật**: khóa TV, chờ vài giây, con trỏ có
+  tự xuất hiện và nhập PIN thẳng bằng phím số không.
+
 ## 0.3.1
 
 - **Kích hoạt chuột bay trước khi click (SSAP)**: test thật 0.3.0 cho

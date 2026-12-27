@@ -1245,3 +1245,119 @@ class TestDisableWhileLocked(unittest.TestCase):
                       'guard.should_return_on_disable(', server)
         self.assertIn("ENGINE.return_to_last_app(return_state)", server)
 
+
+class TestAutoClickForegroundWait(unittest.TestCase):
+    """v0.3.2: v0.3.1 real-TV result — test click moved the cursor,
+    but the lock screen never got the auto-click. current_app only
+    refreshes on the ~5s HA poll, so the worker's fixed 1.8s check
+    still saw the pre-lock app and silently cancelled itself. The
+    worker now waits (1s polls, 20s cap) for browser foreground."""
+
+    def _engine(self, state):
+        import os
+        import tempfile
+        import threading
+        os.environ.setdefault("TV_GUARD_DATA_DIR",
+                              tempfile.mkdtemp(prefix="tv-guard-test-"))
+        os.environ.setdefault("TV_GUARD_NO_HA", "1")
+        import server
+        eng = server.Engine.__new__(server.Engine)
+        eng.options = {"tv_host": "192.0.2.10"}
+        eng.ssap_status = {"pairing": False, "prompt_shown": False,
+                           "last_error": "", "last_click_ok": None,
+                           "last_click_at": 0.0}
+        eng._ssap_generation = 1
+        eng._ssap_last_schedule = 0.0
+        eng._ssap_worker_generation = 1
+
+        class FakeStore:
+            lock = threading.RLock()
+            def __init__(self, st):
+                self.state = st
+            def save(self):
+                pass
+        eng.store = FakeStore(state)
+        return server, eng
+
+    def _run_worker(self, state, mutate_at):
+        """Fake clock: sleep() advances time and applies mutate_at
+        (dict second -> state updates). Returns (sent, elapsed)."""
+        server, eng = self._engine(state)
+        sent = []
+        original = server.ssap.send_center_click
+        server.ssap.send_center_click = \
+            lambda host, key: sent.append((host, key)) or key
+        clock = {"t": 0.0}
+        applied = set()
+
+        def fake_sleep(seconds):
+            clock["t"] += seconds
+            for when, updates in mutate_at.items():
+                if clock["t"] >= when and when not in applied:
+                    applied.add(when)
+                    state.update(updates)
+
+        try:
+            eng._auto_click_worker(
+                1, poll_seconds=1.0, timeout_seconds=20.0,
+                initial_delay=1.8, sleep=fake_sleep,
+                monotonic=lambda: clock["t"])
+        finally:
+            server.ssap.send_center_click = original
+        return sent, clock["t"], eng
+
+    def test_click_sent_when_browser_arrives_at_second_6(self):
+        state = {"locked": True, "current_app": "youtube.leanback.v4",
+                 "ssap_client_key": "KEY"}
+        sent, elapsed, eng = self._run_worker(state, {
+            6: {"current_app": guard.LOCK_BROWSER_APP}})
+        self.assertEqual(sent, [("192.0.2.10", "KEY")])
+        self.assertGreaterEqual(elapsed, 6)
+        self.assertTrue(eng.ssap_status["last_click_ok"])
+        self.assertEqual(eng._ssap_worker_generation, 0)
+
+    def test_no_click_when_unlocked_mid_wait(self):
+        state = {"locked": True, "current_app": "youtube.leanback.v4",
+                 "ssap_client_key": "KEY"}
+        sent, elapsed, _ = self._run_worker(state, {
+            3: {"locked": False},
+            6: {"current_app": guard.LOCK_BROWSER_APP}})
+        self.assertEqual(sent, [])
+        self.assertLess(elapsed, 6)  # cancelled at unlock, no waiting on
+
+    def test_no_click_on_timeout(self):
+        state = {"locked": True, "current_app": "youtube.leanback.v4",
+                 "ssap_client_key": "KEY"}
+        sent, elapsed, _ = self._run_worker(state, {})
+        self.assertEqual(sent, [])
+        self.assertGreaterEqual(elapsed, 20)
+
+    def test_test_click_does_not_arm_schedule_throttle(self):
+        # Manual test click right before a real lock must not make
+        # schedule_auto_click throttle the lock's own click away.
+        state = {"locked": True, "current_app": guard.LOCK_BROWSER_APP,
+                 "ssap_client_key": "KEY", "ssap_paired_host": "192.0.2.10"}
+        server, eng = self._engine(state)
+        eng._ssap_worker_generation = 0
+        original = server.ssap.send_center_click
+        server.ssap.send_center_click = lambda host, key: key
+        spawned = []
+        eng._auto_click_worker = lambda gen: spawned.append(gen)
+        try:
+            self.assertEqual(eng.test_click(), "")
+            self.assertEqual(eng._ssap_last_schedule, 0.0)
+            eng.schedule_auto_click()
+            # Worker thread runs the stub; give it a moment.
+            import time as _time
+            for _ in range(100):
+                if spawned:
+                    break
+                _time.sleep(0.01)
+            self.assertEqual(len(spawned), 1)
+            # Second schedule while worker marked live: no duplicate.
+            eng._ssap_worker_generation = spawned[0]
+            eng.schedule_auto_click()
+            _time.sleep(0.05)
+            self.assertEqual(len(spawned), 1)
+        finally:
+            server.ssap.send_center_click = original
