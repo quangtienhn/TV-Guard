@@ -6,47 +6,64 @@
 <title>TV Guard</title>
 <style>
   * { box-sizing: border-box; }
-  /* Design system: one radius, one button height per context, equal
-     grid cells, muted colour per action group. Light/dark follows
-     the system (HA app / TV browser) setting. */
+  /* Design system (v0.6.0): the control panel shares the lock
+     screen's visual language — blue gradient + drawn waves, large
+     translucent navy cards, white text, pale-yellow uppercase
+     eyebrow labels, equal rounded buttons, yellow #f7d774 focus.
+     The blue background is fixed like the lock screen, so the panel
+     no longer follows the system colour scheme. */
   :root {
-    --bg:#10151b; --surface:#1a212b; --surface2:#232d3a;
-    --fg:#eef2f6; --muted:#9fb0bf; --border:#2e3a48;
+    --surface:rgba(7,28,64,.88); --surface2:rgba(96,138,196,.22);
+    --fg:#ffffff; --muted:#c3d9f2; --border:rgba(255,255,255,.22);
+    --eyebrow:#ffe3ae;
     --bonus:#2f5da3; --unlock:#1e7a46; --reset:#a85f14;
     --parent:#6547b8; --danger:#b0332b; --guard:#3c4652;
-    --neutral:#2c6e8f; --focus:#f5c542;
-    --input-bg:#f4f7fa; --input-fg:#141c24;
-    --radius:12px; --gap:12px; --btn-h:58px; --fs:22px;
+    --neutral:#2c6e8f; --focus:#f7d774;
+    --input-bg:#eef5ff; --input-fg:#14263f;
+    --radius:14px; --gap:12px; --btn-h:58px; --fs:22px;
     color-scheme: dark;
   }
-  @media (prefers-color-scheme: light) {
-    :root {
-      --bg:#eef1f5; --surface:#ffffff; --surface2:#e6ecf2;
-      --fg:#17222d; --muted:#5b6d7d; --border:#d3dce4;
-      --input-bg:#ffffff; --input-fg:#141c24;
-      color-scheme: light;
-    }
-  }
   body { margin:0; font-family:system-ui, "Segoe UI", sans-serif;
-         background:var(--bg); color:var(--fg); font-size:var(--fs);
-         line-height:1.45; }
-  main { max-width:1080px; margin:0 auto; padding:28px 24px 40px; }
-  h1 { font-size:34px; margin:0 0 4px; letter-spacing:.2px; }
-  h2 { font-size:24px; margin:0 0 14px; }
+         background:linear-gradient(160deg, #0b3d91 0%, #0e63b6 45%,
+                                    #35a3d9 78%, #7cc7e8 100%);
+         background-attachment:fixed;
+         color:var(--fg); font-size:var(--fs); line-height:1.45; }
+  main { max-width:1500px; margin:0 auto; padding:30px 36px 44px;
+         position:relative; z-index:1; }
+  h1 { font-size:34px; margin:0; letter-spacing:.2px; }
+  h2 { font-size:.78em; margin:0 0 16px; color:var(--eyebrow);
+       text-transform:uppercase; letter-spacing:.18em; font-weight:800; }
   .muted { color:var(--muted); }
   .card { background:var(--surface); border:1px solid var(--border);
-          border-radius:16px; padding:22px; margin:16px 0; }
+          border-radius:24px; padding:24px 26px; margin:18px 0;
+          box-shadow:0 14px 40px rgba(2,16,44,.30); }
+  /* Panel header, same brand row + status pill as the lock screen. */
+  #panel-header { display:flex; justify-content:space-between;
+    align-items:center; gap:18px; flex-wrap:wrap;
+    text-shadow:0 2px 8px rgba(0,0,0,.45); }
+  #panel-brand { display:flex; align-items:center; gap:14px;
+    font-size:30px; font-weight:800; }
+  #panel-brand .sep { opacity:.55; font-weight:400; }
+  #panel-app { font-size:23px; font-weight:600; opacity:.92; }
+  #panel-pill { background:rgba(6,32,72,.78); border-radius:999px;
+    padding:9px 22px; font-size:19px; font-weight:700;
+    border:1px solid rgba(255,255,255,.25); white-space:nowrap; }
+  #panel-pill .dot { color:#ffb020; }
   .hidden { display:none !important; }
   #msg { min-height:32px; color:var(--focus); font-weight:600; }
 
   /* Stat tiles: session / today / remaining, equal cells. */
-  .stat-grid { display:grid; grid-template-columns:repeat(3, 1fr);
+  .stat-grid { display:grid; grid-template-columns:repeat(4, 1fr);
                gap:var(--gap); margin-bottom:10px; }
   .stat { background:var(--surface2); border:1px solid var(--border);
-          border-radius:var(--radius); padding:14px 16px; }
-  .stat .label { font-size:.72em; text-transform:uppercase;
-                 letter-spacing:.08em; color:var(--muted);
-                 font-weight:600; }
+          border-radius:18px; padding:16px 18px; }
+  .stat .label { font-size:.68em; text-transform:uppercase;
+                 letter-spacing:.14em; color:var(--eyebrow);
+                 font-weight:800; }
+  .progress { height:8px; border-radius:999px; margin-top:10px;
+              background:rgba(255,255,255,.16); overflow:hidden; }
+  .progress > div { height:100%; width:0; border-radius:999px;
+                    background:var(--focus); transition:width .6s; }
   .stat .value { font-size:1.7em; font-weight:700; line-height:1.15;
                  font-variant-numeric:tabular-nums; }
   .stat .sub { font-size:.8em; color:var(--muted);
@@ -55,9 +72,9 @@
 
   /* Action groups on an equal-cell grid: every button same height,
      radius and type size; only the group colour differs. */
-  .group-label { font-size:.72em; text-transform:uppercase;
-                 letter-spacing:.08em; color:var(--muted);
-                 font-weight:600; margin:16px 0 8px; }
+  .group-label { font-size:.68em; text-transform:uppercase;
+                 letter-spacing:.16em; color:var(--eyebrow);
+                 font-weight:800; margin:18px 0 9px; }
   .action-grid { display:grid; gap:var(--gap);
                  grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); }
   #bonus-buttons { display:contents; }
@@ -76,19 +93,13 @@
   /* Unavailable: dimmed evenly, still arrow-focusable (aria-disabled),
      pressing explains why. */
   button[aria-disabled="true"] { opacity:.48; filter:saturate(.5); }
-  @keyframes focus-pulse {
-    0%, 100% { filter:brightness(1.08);
-               box-shadow:0 0 0 3px var(--focus); }
-    50% { filter:brightness(1.3);
-          box-shadow:0 0 0 6px rgba(245,197,66,.45); }
-  }
-  button:focus, input:focus, select:focus {
-    outline:none; border-color:var(--focus);
-    animation:focus-pulse 1.2s ease-in-out infinite; }
-  @media (prefers-reduced-motion: reduce) {
-    button:focus, input:focus, select:focus { animation:none;
-      filter:brightness(1.25); box-shadow:0 0 0 4px var(--focus); }
-  }
+  /* Selected control: solid warm yellow, dark text — same as the
+     lock-screen PIN pad, readable from across the room. */
+  button:focus { outline:none; background:#f7d774; color:#22314a;
+                 border-color:#ffe9a8;
+                 box-shadow:0 0 0 4px rgba(247,215,116,.45); }
+  input:focus, select:focus { outline:none; border-color:var(--focus);
+                 box-shadow:0 0 0 4px rgba(247,215,116,.45); }
 
   /* Settings form: two equal columns, inputs fill their cell. */
   .form-grid { display:grid; grid-template-columns:1fr 1fr;
@@ -137,17 +148,19 @@
 
   /* HA ingress panel: same system, compact scale. */
   body.compact { --btn-h:42px; --fs:15px; --gap:10px; --radius:10px; }
-  body.compact main { max-width:880px; padding:16px 16px 28px; }
+  body.compact main { max-width:980px; padding:16px 16px 28px; }
   body.compact h1 { font-size:21px; }
-  body.compact h2 { font-size:16px; margin-bottom:10px; }
-  body.compact .card { padding:16px; margin:12px 0; border-radius:12px; }
+  body.compact #panel-brand { font-size:20px; }
+  body.compact #panel-app { font-size:16px; }
+  body.compact #panel-pill { font-size:14px; padding:6px 14px; }
+  body.compact .card { padding:16px; margin:12px 0; border-radius:16px; }
   body.compact .stat .value { font-size:1.45em; }
   body.compact .action-grid {
     grid-template-columns:repeat(auto-fit, minmax(158px, 1fr)); }
   body.compact #msg { min-height:22px; }
   @media (max-width:640px) {
     .form-grid { grid-template-columns:1fr; }
-    .stat-grid { grid-template-columns:1fr 1fr 1fr; }
+    .stat-grid { grid-template-columns:1fr 1fr; }
   }
 
   /* Lock screen on the TV (v0.5.0 redesign after the parent's
@@ -164,10 +177,12 @@
     background-repeat:no-repeat; }
   body.lock-layout main { max-width:none; height:100vh; padding:0;
     display:flex; flex-direction:column; position:relative; z-index:1; }
-  body.lock-layout h1, body.lock-layout #title { display:none; }
-  #lock-decor { display:none; }
-  body.lock-layout #lock-decor { display:block; position:fixed;
-    inset:0; z-index:0; pointer-events:none; }
+  body.lock-layout #panel-header { display:none; }
+  /* z-index:-1 inside main's stacking context: decor sits behind
+     the cards, above the body gradient. */
+  #lock-decor { display:block; position:fixed; inset:0; z-index:-1;
+    pointer-events:none; opacity:.5; }
+  body.lock-layout #lock-decor { opacity:1; }
   /* Custom photo: dark gradient overlay keeps text readable; the
      drawn decor (sun/waves) hides so it does not fight the photo. */
   body.lock-layout.custom-bg::before { content:""; position:fixed;
@@ -254,7 +269,14 @@
 </head>
 <body>
 <main>
-  <h1 id="title"><svg width="44" height="44" viewBox="0 0 64 64" style="vertical-align:-6px" aria-hidden="true"><defs><linearGradient id="tg-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset=".55" stop-color="#6366f1"/><stop offset="1" stop-color="#a855f7"/></linearGradient></defs><rect x="2" y="2" width="60" height="60" rx="16" fill="#0b1026"/><path d="M32 8 L50 15 V30 C50 42 42 51 32 56 C22 51 14 42 14 30 V15 Z" fill="none" stroke="url(#tg-g)" stroke-width="4" stroke-linejoin="round"/><path d="M27 24 L42 32 L27 40 Z" fill="url(#tg-g)"/></svg> TV Guard</h1>
+  <header id="panel-header">
+    <div id="panel-brand">
+      <svg width="46" height="46" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="tg-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset=".55" stop-color="#6366f1"/><stop offset="1" stop-color="#a855f7"/></linearGradient></defs><rect x="2" y="2" width="60" height="60" rx="16" fill="#0b1026"/><path d="M32 8 L50 15 V30 C50 42 42 51 32 56 C22 51 14 42 14 30 V15 Z" fill="none" stroke="url(#tg-g)" stroke-width="4" stroke-linejoin="round"/><path d="M27 24 L42 32 L27 40 Z" fill="url(#tg-g)"/></svg>
+      <h1>TV Guard</h1><span class="sep">|</span>
+      <span id="panel-app"></span>
+    </div>
+    <div id="panel-pill"><span class="dot">●</span> <span id="panel-pill-text">TV Guard</span></div>
+  </header>
   <div id="msg"></div>
 
   <div id="lock-decor" aria-hidden="true">
@@ -318,16 +340,22 @@
 
   <section id="main-view" class="hidden">
     <div class="card">
+      <h2>Tổng quan</h2>
       <div class="stat-grid">
-        <div class="stat"><div class="label">Phiên này</div>
+        <div class="stat"><div class="label">Phiên này còn</div>
           <div class="value" id="stat-session">—</div>
-          <div class="sub" id="stat-session-sub"></div></div>
-        <div class="stat"><div class="label">Hôm nay</div>
+          <div class="sub" id="stat-session-sub"></div>
+          <div class="progress"><div id="bar-session"></div></div></div>
+        <div class="stat"><div class="label">Hôm nay còn</div>
           <div class="value" id="stat-day">—</div>
-          <div class="sub" id="stat-day-sub"></div></div>
-        <div class="stat"><div class="label">Còn lại</div>
+          <div class="sub" id="stat-day-sub"></div>
+          <div class="progress"><div id="bar-day"></div></div></div>
+        <div class="stat"><div class="label">Đã xem hôm nay</div>
+          <div class="value" id="stat-used">—</div>
+          <div class="sub" id="stat-used-sub"></div></div>
+        <div class="stat"><div class="label">Giờ thưởng</div>
           <div class="value" id="stat-remaining">—</div>
-          <div class="sub">phút</div></div>
+          <div class="sub">phút cộng thêm</div></div>
       </div>
       <div class="muted" id="status-detail"></div>
       <div class="group-label">Thưởng thêm giờ</div>
@@ -337,8 +365,8 @@
       </div>
       <div class="group-label">Điều khiển</div>
       <div class="action-grid">
-        <button id="btn-parent" class="parent">Bố mẹ xem 2 giờ</button>
-        <button id="btn-parent-off" class="parent">Tắt chế độ bố mẹ</button>
+        <button id="btn-parent" class="parent">Xem 2 giờ</button>
+        <button id="btn-parent-off" class="parent">Tắt xem 2 giờ</button>
         <button id="btn-lock" class="danger">Khóa ngay</button>
         <button id="btn-enabled" class="guard">Bật/tắt Guard</button>
       </div>
@@ -379,7 +407,7 @@
         <input type="password" id="pin-current" inputmode="numeric"></label>
       <label>PIN mới (4–8 chữ số)
         <input type="password" id="pin-new" inputmode="numeric"></label>
-      <button id="btn-set-pin">Lưu PIN</button>
+      <div class="form-actions"><button id="btn-set-pin">Lưu PIN</button></div>
     </div>
 
     <div class="card">
@@ -493,6 +521,16 @@ function renderCountdowns() {
   $("cd-session-value").textContent = fmtCountdown(session);
   $("cd-day-value").textContent = fmtCountdown(day);
   show("cd-session", countdownBase.session !== null);
+  // Control panel overview shares the same countdowns.
+  $("stat-session").textContent = fmtCountdown(session);
+  $("stat-day").textContent = fmtCountdown(day);
+  if (countdownBase.parent !== null && countdownBase.parent !== undefined) {
+    const left = countdownBase.parent
+      - (Date.now() - countdownBase.at) / 1000;
+    if (left > 0)
+      $("panel-pill-text").textContent =
+        `Xem tự do còn ${fmtCountdown(left)}`;
+  }
 }
 setInterval(renderCountdowns, 1000);
 
@@ -568,6 +606,7 @@ async function refresh() {
     counted: !!data.counted_now,
     session: data.session_remaining_seconds,
     day: data.daily_remaining_seconds,
+    parent: data.parent_remaining_seconds,
   };
   renderCountdowns();
   show("lock-screen", pinScreen);
@@ -588,12 +627,26 @@ async function refresh() {
     message("");
   }
   if (data.authed) {
-    $("stat-session").textContent = data.session_used_minutes;
+    $("panel-app").textContent = friendlyApp(data);
+    $("panel-pill-text").textContent = !data.enabled ? "Guard đang tắt"
+      : data.locked ? `Đang khóa · ${reasonShort}`
+      : data.parent_mode ? "Xem tự do"
+      : data.counted_now ? "Đang xem · tính giờ" : "Không tính giờ";
     $("stat-session-sub").textContent = data.session_limit_minutes > 0
-      ? `/ ${data.session_limit_minutes} phút` : "không giới hạn phiên";
-    $("stat-day").textContent = data.used_minutes;
-    $("stat-day-sub").textContent = `/ ${data.limit_minutes} phút`;
-    $("stat-remaining").textContent = Math.max(0, data.remaining_minutes);
+      ? `đã xem ${data.session_used_minutes}/${data.session_limit_minutes} phút`
+      : "không giới hạn phiên";
+    $("stat-day-sub").textContent =
+      `đã xem ${data.used_minutes}/${data.limit_minutes} phút`;
+    $("stat-used").textContent = `${data.used_minutes} phút`;
+    $("stat-used-sub").textContent =
+      `phiên này ${data.session_used_minutes} phút`;
+    $("stat-remaining").textContent = `+${data.bonus_minutes || 0}`;
+    const pct = (used, limit) => limit > 0
+      ? Math.min(100, Math.max(0, used / limit * 100)) : 0;
+    $("bar-session").style.width =
+      pct(data.session_used_minutes, data.session_limit_minutes) + "%";
+    $("bar-day").style.width =
+      pct(data.used_minutes, data.limit_minutes) + "%";
     renderBonusButtons(data.bonus_options || []);
     // Unlock sits first in the action row, shown only while locked.
     show("btn-unlock", !!data.locked);
@@ -613,13 +666,13 @@ async function refresh() {
     setUnavailable("btn-reset-usage", countersZero,
                    "Bộ đếm hôm nay đang ở 0 rồi.");
     setUnavailable("btn-parent", !!data.parent_mode,
-                   "Đang ở chế độ bố mẹ rồi.");
+                   "Đang xem tự do rồi.");
     setUnavailable("btn-parent-off", !data.parent_mode,
-                   "Chưa bật chế độ bố mẹ.");
+                   "Chưa bật xem tự do.");
     setUnavailable("btn-lock", !!data.locked, "TV đang khóa rồi.");
     $("status-detail").textContent =
       `App đang xem: ${data.current_app || "—"} · Nguồn: ${data.current_source || "—"}` +
-      (data.parent_mode ? " · Đang chế độ bố mẹ" : "") +
+      (data.parent_mode ? " · Đang xem tự do" : "") +
       (data.locked ? " · ĐANG KHÓA (" + (
         data.lock_reason === "manual" ? "khóa thủ công"
         : data.lock_reason === "sleep" ? "giờ ngủ"

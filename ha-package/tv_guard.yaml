@@ -48,7 +48,7 @@ script:
           action: bonus15
 
   tv_guard_parent_2h:
-    alias: "TV Guard: bố mẹ xem 2 giờ"
+    alias: "TV Guard: xem 2 giờ"
     icon: mdi:account-supervisor
     sequence:
       - action: rest_command.tv_guard_action
@@ -56,7 +56,7 @@ script:
           action: parent2h
 
   tv_guard_parent_off:
-    alias: "TV Guard: tắt chế độ bố mẹ"
+    alias: "TV Guard: tắt xem 2 giờ"
     icon: mdi:account-supervisor-outline
     sequence:
       - action: rest_command.tv_guard_action

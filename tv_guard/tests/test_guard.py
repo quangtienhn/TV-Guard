@@ -819,7 +819,7 @@ class TestPinInputFocus(unittest.TestCase):
 
     def test_session_status_line_and_settings_fields(self):
         self.assertIn('id="stat-session"', self.ui)
-        self.assertIn('$("stat-day").textContent = data.used_minutes;', self.ui)
+        self.assertIn('$("stat-used").textContent = `${data.used_minutes} phút`;', self.ui)
         self.assertIn('id="stat-remaining"', self.ui)
         self.assertIn('id="set-session-weekday"', self.ui)
         self.assertIn('id="set-session-weekend"', self.ui)
@@ -952,9 +952,11 @@ class TestResetBonusAndUi017(unittest.TestCase):
         self.assertIn('"counted_now": guard.is_counted(', self.server)
         self.assertIn('"seen_apps"', self.server)
 
-    def test_light_dark_follows_system(self):
-        self.assertIn("@media (prefers-color-scheme: light)", self.ui)
-        self.assertIn("background:var(--bg)", self.ui)
+    def test_fixed_blue_panel_no_system_scheme(self):
+        # v0.6.0: panel shares the lock screen's fixed blue gradient,
+        # no prefers-color-scheme dependence.
+        self.assertNotIn("prefers-color-scheme", self.ui)
+        self.assertIn("background:linear-gradient(160deg, #0b3d91", self.ui)
         # Lock screen keeps its own blue gradient in both schemes.
         self.assertIn("body.lock-layout { height:100vh; overflow:hidden;",
                       self.ui)
@@ -1027,8 +1029,8 @@ class TestResetDayAndAnyKeyPin(unittest.TestCase):
             .read_text(encoding="utf-8")
         self.assertIn("--unlock:#1e7a46", ui)
         self.assertIn('class="unlock hidden"', ui)
-        self.assertIn("@keyframes focus-pulse", ui)
-        self.assertIn("prefers-reduced-motion", ui)
+        # v0.6.0: solid yellow focus like the PIN pad, no pulse.
+        self.assertIn("button:focus { outline:none; background:#f7d774;", ui)
         self.assertIn("btn-reset-day", ui)
         self.assertIn('action("reset_day")', ui)
 
@@ -1251,7 +1253,7 @@ class TestUiRedesign030(unittest.TestCase):
         self.assertIn("#bonus-buttons { display:contents; }", self.ui)
         self.assertIn("height:var(--btn-h)", self.ui)
         self.assertIn(".stat-grid { display:grid; "
-                      "grid-template-columns:repeat(3, 1fr);", self.ui)
+                      "grid-template-columns:repeat(4, 1fr);", self.ui)
         self.assertIn(".form-grid { display:grid; "
                       "grid-template-columns:1fr 1fr;", self.ui)
         self.assertIn('class="group-label">Thưởng thêm giờ', self.ui)
@@ -1266,7 +1268,8 @@ class TestUiRedesign030(unittest.TestCase):
                     "--reset:#a85f14", "--parent:#6547b8",
                     "--danger:#b0332b", "--guard:#3c4652"):
             self.assertIn(var, self.ui)
-        self.assertIn("box-shadow:0 0 0 3px var(--focus)", self.ui)
+        self.assertIn("button:focus { outline:none; background:#f7d774;",
+                      self.ui)
         self.assertIn('button[aria-disabled="true"] { opacity:.48;',
                       self.ui)
 
@@ -1701,3 +1704,37 @@ class TestStripBgMetadata(unittest.TestCase):
         self.assertIn("EXIF/metadata (GPS, thời gian, model máy…) được",
                       ui)
         self.assertIn("xoá tự động khi tải lên", ui)
+
+
+class TestPanelRedesign060(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.ui = (Path(__file__).resolve().parents[1] / "app" / "ui.html") \
+            .read_text(encoding="utf-8")
+        cls.server = (Path(__file__).resolve().parents[1] / "app"
+                      / "server.py").read_text(encoding="utf-8")
+
+    def test_header_pill_and_overview(self):
+        for frag in ('id="panel-header"', 'id="panel-pill-text"',
+                     'id="panel-app"', "<h2>Tổng quan</h2>",
+                     "Phiên này còn", "Hôm nay còn", "Đã xem hôm nay",
+                     'id="bar-session"', 'id="bar-day"',
+                     "Xem tự do còn ${fmtCountdown(left)}",
+                     ">Xem 2 giờ<", ">Tắt xem 2 giờ<",
+                     "Đang xem tự do rồi.", "Chưa bật xem tự do.",
+                     "Guard đang tắt", "Đang xem · tính giờ"):
+            self.assertIn(frag, self.ui)
+        self.assertIn('"parent_remaining_seconds":', self.server)
+
+    def test_all_controls_kept(self):
+        for frag in ('id="btn-unlock"', 'id="btn-parent"',
+                     'id="btn-parent-off"', 'id="btn-lock"',
+                     'id="btn-enabled"', 'id="btn-reset-bonus"',
+                     'id="btn-reset-day"', 'id="ssap-card"',
+                     'id="bg-card"', 'id="pin-setup"',
+                     'id="set-count-mode"', 'id="seen-apps"',
+                     'id="set-sleep-enabled"', 'id="set-lock-message"'):
+            self.assertIn(frag, self.ui)
+        # Unavailable actions still arrow-focusable + explain.
+        self.assertIn('button[aria-disabled="true"]', self.ui)
+        self.assertIn("function spatialPick", self.ui)

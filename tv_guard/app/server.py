@@ -447,7 +447,7 @@ class Engine:
                           {"friendly_name": "TV Guard đang khóa", "icon": "mdi:lock"})
         self.ha.set_state("binary_sensor.tv_guard_parent_mode",
                           "on" if parent else "off",
-                          {"friendly_name": "TV Guard chế độ bố mẹ",
+                          {"friendly_name": "TV Guard xem tự do",
                            "icon": "mdi:account-supervisor"})
 
 
@@ -500,6 +500,9 @@ def status_payload(handler: BaseHTTPRequestHandler) -> dict:
             "locked": bool(st["locked"]),
             "lock_reason": st["lock_reason"],
             "parent_mode": guard.parent_active(st, now.timestamp()),
+            # Panel pill countdown (v0.6.0), additive only.
+            "parent_remaining_seconds": max(0.0, round(
+                float(st.get("parent_until", 0.0)) - now.timestamp(), 1)),
             "used_minutes": round(float(st["used_seconds"]) / 60.0, 1),
             "remaining_minutes": round(
                 guard.effective_remaining_minutes(s, st, now.date()), 1),

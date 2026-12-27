@@ -10,7 +10,7 @@ Chỉnh được **cả từ TV lẫn từ Home Assistant**, có **mã PIN** ch�
 > parents adjust settings from the TV (PIN-protected, verified server-side)
 > or from Home Assistant. No cloud, Python stdlib only.
 
-## Tính năng (v0.5.0)
+## Tính năng (v0.6.0)
 
 - Đếm phút xem theo app đang mở trên TV (qua entity `webostv` trong HA).
   Chọn được **app nào tính giờ**: tất cả app trừ danh sách loại trừ
@@ -56,13 +56,18 @@ Chỉnh được **cả từ TV lẫn từ Home Assistant**, có **mã PIN** ch�
   nên xoay đúng chiều trước, cờ xoay EXIF cũng bị xoá.
 - **Thưởng nhiều mức** (mặc định +10/+15/+20/+30/+45 phút, chỉnh được
   trong cài đặt, cộng vào cả hạn mức phiên lẫn ngày) và nút **đặt lại
-  giờ thưởng** về 0, **chế độ bố mẹ xem 2 giờ** (không tính giờ, không
+  giờ thưởng** về 0, **Xem 2 giờ** (xem tự do) (không tính giờ, không
   khóa), khóa ngay / mở khóa (nút mở khóa đứng đầu khi đang khóa) /
-  bật-tắt Guard. Giao diện **sáng/tối theo hệ thống**.
+  bật-tắt Guard. Từ 0.6.0 bảng điều khiển (trang sau PIN trên TV và
+  panel HA) đồng bộ phong cách màn hình khóa: nền gradient xanh +
+  sóng, thẻ navy bo góc lớn, nhãn vàng, nút chọn sáng vàng; nền xanh
+  cố định như màn khóa, không còn sáng/tối theo hệ thống.
 - Chỉnh cài đặt từ **panel TV Guard trong sidebar HA** hoặc **ngay trên TV**
   (nhập PIN bằng remote: phím số, mũi tên, OK). Giao diện lưới nút đều
   nhau, chia cụm Thưởng / Điều khiển / Đặt lại, màu trầm theo cụm, thẻ
-  số liệu Phiên/Hôm nay/Còn lại; nút chưa dùng được vẫn chọn được bằng
+  số liệu Phiên này còn/Hôm nay còn (đếm ngược phút:giây + thanh
+  tiến trình)/Đã xem hôm nay/Giờ thưởng, pill trạng thái góc phải;
+  nút chưa dùng được vẫn chọn được bằng
   mũi tên và báo lý do khi bấm. Điều hướng mũi tên tới cuối thì dừng,
   không cuộn tròn.
 - Trạng thái mirror sang HA: `sensor.tv_guard_used_minutes`,
@@ -139,7 +144,7 @@ Checklist vòng test đầu tiên:
 - [ ] Đang khóa mà bấm Home/mở YouTube → bị kéo về trang khóa trong vài giây.
 - [ ] Trên trang khóa: phím số nhập PIN, mũi tên + OK điều hướng được,
       PIN đúng mở được cài đặt, sai 3 lần bị khóa nhập.
-- [ ] Thưởng +15 / bố mẹ 2 giờ / tắt Guard từ panel và từ dashboard card.
+- [ ] Thưởng +15 / Xem 2 giờ / tắt Guard từ panel và từ dashboard card.
 - [ ] Tắt Guard trước khi chạy chế độ vắng nhà giả lập TV (tránh đánh nhau).
 
 ## Giấy phép
