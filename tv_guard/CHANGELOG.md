@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.6.0
+
+- **Thiết kế lại bảng điều khiển** (trang sau PIN trên TV + panel
+  ingress HA) đồng bộ phong cách màn hình khóa 0.5.0: nền gradient
+  xanh dương + sóng/mặt trời SVG, thẻ bo góc lớn nền navy mờ, chữ
+  trắng, nhãn nhỏ vàng nhạt chữ hoa giãn cách, nút bo góc đều nhau,
+  nút/ô đang chọn sáng vàng `#f7d774` chữ tối như phím PIN. Header
+  logo TV Guard + app đang xem + pill trạng thái góc phải (Đang khóa
+  kèm lý do / Đang xem · tính giờ / Không tính giờ / Guard đang tắt /
+  Bố mẹ xem còn phút:giây). Thẻ tổng quan: Phiên này còn / Hôm nay
+  còn đếm ngược phút:giây kèm thanh tiến trình, Đã xem hôm nay, Giờ
+  thưởng. Cụm Thưởng/Điều khiển/Đặt lại và mọi thẻ cài đặt (hạn mức,
+  giờ ngủ, chế độ tính giờ + checklist app, đổi PIN, ảnh nền, ghép
+  nối SSAP) giữ nguyên chức năng, nhóm thẻ tiêu đề nhãn vàng, form
+  2 cột trên TV, 1 cột màn hẹp; panel HA vẫn gọn, TV chữ lớn, mũi tên
+  spatial không vòng tới mọi nút/ô. Nền xanh cố định như màn khóa
+  nên bảng điều khiển **không còn sáng/tối theo hệ thống**
+  (`prefers-color-scheme`). Không đổi hành vi/logic; `/api/status`
+  chỉ bổ sung `parent_remaining_seconds` cho pill bố mẹ.
+- **Chưa kiểm chứng trên TV thật**: bố cục bảng điều khiển 1920×1080,
+  điều hướng mũi tên qua mọi thẻ, panel HA ~1100px.
+
 ## 0.5.0
 
 - **Thiết kế lại màn hình khóa trên TV** theo mẫu phụ huynh chốt: bên

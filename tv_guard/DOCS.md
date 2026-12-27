@@ -112,7 +112,7 @@ thì dừng, không cuộn tròn; mọi nút nền đặc phân biệt cụm b�
 nút chưa dùng được (`aria-disabled`) vẫn chọn được bằng mũi tên và
 báo lý do khi bấm. Icon
 add-on: upload tay `icon.png` (256×256) + `logo.png` (512×256) vào
-thư mục `tv_guard/` trên GitHub web rồi Check for updates trong HA. Giao diện sáng/tối theo hệ thống. Thưởng/chế độ bố mẹ/mở khóa khi đang khóa sẽ tắt mute và quay
+thư mục `tv_guard/` trên GitHub web rồi Check for updates trong HA. Từ 0.6.0 bảng điều khiển đồng bộ phong cách màn hình khóa (nền gradient xanh + sóng, thẻ navy bo góc, nhãn vàng, focus vàng), nền xanh cố định, không sáng/tối theo hệ thống; thẻ tổng quan đếm ngược phiên/ngày kèm thanh tiến trình, pill trạng thái góc phải. Thưởng/chế độ bố mẹ/mở khóa khi đang khóa sẽ tắt mute và quay
 lại app đang xem trước đó.
 
 ### Hạn mức phiên và ngưỡng nghỉ — đánh đổi cần biết
