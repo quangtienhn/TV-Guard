@@ -10,12 +10,17 @@ Chỉnh được **cả từ TV lẫn từ Home Assistant**, có **mã PIN** ch�
 > parents adjust settings from the TV (PIN-protected, verified server-side)
 > or from Home Assistant. No cloud, Python stdlib only.
 
-## Tính năng (v0.7.1)
+## Tính năng (v0.7.2)
 
 - Đếm phút xem theo app đang mở trên TV (qua entity `webostv` trong HA).
   Chọn được **app nào tính giờ**: tất cả app trừ danh sách loại trừ
   (mặc định), hoặc chỉ các app đã tick trong cài đặt (app từng mở trên TV
   tự hiện dạng checkbox; app không tick xem tự do không tính giờ).
+  Từ 0.7.2 khóa hết giờ ngày/phiên **chỉ bật khi app được tính giờ đang
+  mở**: hết hạn mức mà đang xem app tự do (không tick, hoặc app loại trừ)
+  thì trang khóa không nhảy vào, mở lại app tính giờ mới khóa và kéo về;
+  giờ ngủ vẫn khóa bất kể app, khóa thủ công vẫn khóa mọi app, và khóa
+  đã bật không tự gỡ khi chuyển sang app tự do.
 - Hai hạn mức song song, mỗi loại riêng **ngày thường / cuối tuần**:
   **hạn mức 1 lần xem (phiên)** và **hạn mức cả ngày** cộng dồn các lần
   xem (vd phiên 30 phút, ngày 2 giờ). Lần xem chưa hết mà tắt nghỉ đủ

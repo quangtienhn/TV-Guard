@@ -14,7 +14,7 @@ import time
 from datetime import date, datetime, timedelta
 from xml.sax.saxutils import escape as xml_escape
 
-VERSION = "0.7.1"
+VERSION = "0.7.2"
 
 DEFAULT_SETTINGS = {
     "enabled": True,
@@ -34,7 +34,8 @@ DEFAULT_SETTINGS = {
     "sleep_start": "21:00",
     "sleep_end": "07:00",
     "sleep_enabled": True,
-    # Foreground app_ids that never count and never get locked away from.
+    # Foreground app_ids that never count, never trigger a quota/session
+    # lock, and never get pulled back from (sleep/manual locks aside).
     # The lock page lives in the browser, so the browser must be excluded
     # or the watchdog would fight itself.
     "excluded_apps": ["com.webos.app.browser"],
@@ -43,8 +44,9 @@ DEFAULT_SETTINGS = {
     # Which apps count toward the limits:
     #  "all"      = every foreground app except the exclusions (default,
     #               behaviour of older versions);
-    #  "selected" = only counted_apps / counted_sources count and get
-    #               locked; everything else is free viewing.
+    #  "selected" = only counted_apps / counted_sources count and can
+    #               trigger a quota/session lock; everything else is
+    #               free viewing even after the limits run out.
     "count_mode": "all",
     "counted_apps": [],
     "counted_sources": [],
@@ -408,17 +410,33 @@ def tick(settings: dict, state: dict, now: datetime, tv_state: str,
 
     was_locked = bool(state.get("locked"))
     session_expired = session_remaining is not None and session_remaining <= 0
-    should_lock = sleeping or daily_remaining <= 0 or session_expired
-    if should_lock and tv_on and not was_locked:
+    quota_expired = daily_remaining <= 0
+    # The lock *condition* (for auto-unlock) is separate from *engaging*
+    # a new lock: quota/session only engage while a counted app is in
+    # the foreground, so free apps (unticked in selected mode, or
+    # excluded) stay watchable after the limits run out and the lock
+    # page does not jump in. Sleep engages regardless of app. But once
+    # a lock has engaged it does not lift just because the child
+    # switches to a free app or sits on the lock page — it lifts only
+    # when the condition itself ends (bonus/reset/rollover, session
+    # gap break, sleep window over with quota left).
+    lock_condition = sleeping or quota_expired or session_expired
+    engage = sleeping or (counted and (quota_expired or session_expired))
+    if engage and tv_on and not was_locked:
         state["locked"] = True
         state["lock_reason"] = ("sleep" if sleeping else
-                                "quota" if daily_remaining <= 0 else "session")
+                                "quota" if quota_expired else "session")
         actions.append("lock")
     elif was_locked and state.get("lock_reason") in ("sleep", "quota", "session") \
-            and not should_lock:
+            and not lock_condition:
         state["locked"] = False
         state["lock_reason"] = ""
         actions.append("unlock")
+    elif was_locked and state.get("lock_reason") == "sleep" and not sleeping \
+            and (quota_expired or session_expired):
+        # Sleep window ended but a limit is still exhausted: the lock
+        # stays, now for the limit, so bonus/unlock semantics match.
+        state["lock_reason"] = "quota" if quota_expired else "session"
 
     # Watchdog: enforce EVERY lock state, not just quota/sleep. A manual
     # lock with quota remaining must still pull the child back.

@@ -856,17 +856,26 @@ class TestCountMode(unittest.TestCase):
             s, "playing", "youtube.leanback.v4", "YouTube"))
 
     def test_selected_mode_unticked_app_not_pulled_back(self):
+        # v0.7.2: quota gone but an unticked app is free viewing — the
+        # lock must not even engage there. It engages on the ticked
+        # app, then does not enforce back on the unticked one.
         s, st = fresh()
         s["count_mode"] = "selected"
         s["counted_apps"] = ["youtube.leanback.v4"]
         st["used_seconds"] = 999 * 60
         actions = guard.tick(s, st, at(28, 10), "playing", "netflix",
                              "Netflix", 5)
-        self.assertIn("lock", actions)  # quota gone, lock engages
-        actions = guard.tick(s, st, at(28, 10, 1), "playing", "netflix",
+        self.assertNotIn("lock", actions)
+        self.assertFalse(st["locked"])
+        actions = guard.tick(s, st, at(28, 10, 1), "playing",
+                             "youtube.leanback.v4", "YouTube", 5)
+        self.assertIn("lock", actions)
+        self.assertEqual(st["lock_reason"], "quota")
+        actions = guard.tick(s, st, at(28, 10, 2), "playing", "netflix",
                              "Netflix", 5)
         self.assertNotIn("enforce_lock", actions)  # unticked = free
-        actions = guard.tick(s, st, at(28, 10, 2), "playing",
+        self.assertTrue(st["locked"])  # engaged lock does not auto-lift
+        actions = guard.tick(s, st, at(28, 10, 3), "playing",
                              "youtube.leanback.v4", "YouTube", 5)
         self.assertIn("enforce_lock", actions)
 
@@ -909,6 +918,142 @@ class TestCountMode(unittest.TestCase):
         self.assertEqual(cleaned["counted_apps"], ["a", "b"])
         with self.assertRaises(ValueError):
             guard.validate_settings_patch({"count_mode": "sometimes"})
+
+
+class TestQuotaLockCountedAppOnly072(unittest.TestCase):
+    """v0.7.2: quota/session locks engage only on a counted app.
+
+    Mirrors the real install: selected mode, only YouTube AdFree
+    ticked, weekday daily 90 / session 30 / gap 3, TiviBro and Home
+    free. Monday 2026-12-28.
+    """
+
+    def user_settings(self):
+        s, st = fresh()
+        s["weekday_limit_minutes"] = 90
+        s["weekend_limit_minutes"] = 150
+        s["session_limit_weekday"] = 30
+        s["session_limit_weekend"] = 45
+        s["session_gap_minutes"] = 3
+        s["sleep_enabled"] = False
+        s["count_mode"] = "selected"
+        s["counted_apps"] = ["youtube.leanback.v4"]
+        return s, st
+
+    def test_daily_exhausted_free_app_no_lock_counted_locks(self):
+        s, st = self.user_settings()
+        st["used_seconds"] = 90 * 60
+        for app in ("app.tivibro.tv", "com.mbs.communityhome"):
+            actions = guard.tick(s, st, at(28, 19), "playing", app, "", 5)
+            self.assertNotIn("lock", actions)
+            self.assertFalse(st["locked"])
+        actions = guard.tick(s, st, at(28, 19, 1), "playing",
+                             "youtube.leanback.v4", "YouTube AdFree", 5)
+        self.assertIn("lock", actions)
+        self.assertEqual(st["lock_reason"], "quota")
+
+    def test_session_exhausted_free_app_no_lock_counted_locks(self):
+        s, st = self.user_settings()
+        st["used_seconds"] = 30 * 60
+        st["session_used_seconds"] = 30 * 60
+        st["session_last_counted_epoch"] = at(28, 19).timestamp()
+        actions = guard.tick(s, st, at(28, 19), "playing",
+                             "app.tivibro.tv", "", 5)
+        self.assertNotIn("lock", actions)
+        self.assertFalse(st["locked"])
+        actions = guard.tick(s, st, at(28, 19, 1), "playing",
+                             "youtube.leanback.v4", "YouTube AdFree", 5)
+        self.assertIn("lock", actions)
+        self.assertEqual(st["lock_reason"], "session")
+
+    def test_sleep_locks_even_on_free_app(self):
+        s, st = self.user_settings()
+        s["sleep_enabled"] = True
+        actions = guard.tick(s, st, at(28, 21, 30), "playing",
+                             "app.tivibro.tv", "", 5)
+        self.assertIn("lock", actions)
+        self.assertEqual(st["lock_reason"], "sleep")
+
+    def test_engaged_quota_lock_not_lifted_by_free_app(self):
+        s, st = self.user_settings()
+        st["used_seconds"] = 90 * 60
+        guard.tick(s, st, at(28, 19), "playing",
+                   "youtube.leanback.v4", "YouTube AdFree", 5)
+        self.assertTrue(st["locked"])
+        # Switching to a free app: no pull-back, but no auto-unlock.
+        actions = guard.tick(s, st, at(28, 19, 1), "playing",
+                             "app.tivibro.tv", "", 5)
+        self.assertNotIn("enforce_lock", actions)
+        self.assertNotIn("unlock", actions)
+        self.assertTrue(st["locked"])
+        # Sitting on the lock page does not lift it either.
+        actions = guard.tick(s, st, at(28, 19, 2), "playing",
+                             "com.webos.app.browser", "", 5)
+        self.assertNotIn("unlock", actions)
+        self.assertTrue(st["locked"])
+        # Back to the counted app: watchdog pulls back.
+        actions = guard.tick(s, st, at(28, 19, 3), "playing",
+                             "youtube.leanback.v4", "YouTube AdFree", 5)
+        self.assertIn("enforce_lock", actions)
+
+    def test_session_gap_on_free_app_fresh_session_daily_still_blocks(self):
+        s, st = self.user_settings()
+        st["used_seconds"] = 90 * 60
+        st["session_used_seconds"] = 30 * 60
+        st["session_last_counted_epoch"] = at(28, 19).timestamp()
+        # Free app past the 3-minute gap: session resets, no lock.
+        actions = guard.tick(s, st, at(28, 19, 4), "playing",
+                             "app.tivibro.tv", "", 5)
+        self.assertNotIn("lock", actions)
+        self.assertEqual(st["session_used_seconds"], 0)
+        # Daily is still exhausted: opening YouTube locks as quota.
+        actions = guard.tick(s, st, at(28, 19, 5), "playing",
+                             "youtube.leanback.v4", "YouTube AdFree", 5)
+        self.assertIn("lock", actions)
+        self.assertEqual(st["lock_reason"], "quota")
+
+    def test_excluded_app_no_quota_lock_in_all_mode(self):
+        s, st = fresh()
+        s["excluded_apps"] = ["com.webos.app.browser", "netflix"]
+        st["used_seconds"] = 60 * 60
+        actions = guard.tick(s, st, at(28, 10), "playing", "netflix", "", 5)
+        self.assertNotIn("lock", actions)
+        self.assertFalse(st["locked"])
+        actions = guard.tick(s, st, at(28, 10, 1), "playing",
+                             "youtube.leanback.v4", "", 5)
+        self.assertIn("lock", actions)
+        self.assertEqual(st["lock_reason"], "quota")
+
+    def test_sleep_end_with_quota_left_unlocks(self):
+        s, st = self.user_settings()
+        s["sleep_enabled"] = True
+        guard.tick(s, st, at(28, 21, 30), "playing",
+                   "app.tivibro.tv", "", 5)
+        self.assertEqual(st["lock_reason"], "sleep")
+        actions = guard.tick(s, st, at(29, 8), "playing",
+                             "app.tivibro.tv", "", 5)
+        self.assertIn("unlock", actions)
+        self.assertFalse(st["locked"])
+
+    def test_sleep_end_quota_exhausted_stays_locked_as_quota(self):
+        s, st = self.user_settings()
+        s["sleep_enabled"] = True
+        st["used_seconds"] = 90 * 60
+        guard.tick(s, st, at(28, 21, 30), "playing",
+                   "app.tivibro.tv", "", 5)
+        self.assertEqual(st["lock_reason"], "sleep")
+        # Morning, same day not rolled over in this tick sequence is
+        # impossible (date changes), so simulate sleep end same evening
+        # by disabling the window: lock stays, reason becomes quota.
+        s["sleep_enabled"] = False
+        actions = guard.tick(s, st, at(28, 21, 31), "playing",
+                             "app.tivibro.tv", "", 5)
+        self.assertNotIn("unlock", actions)
+        self.assertTrue(st["locked"])
+        self.assertEqual(st["lock_reason"], "quota")
+        # Bonus now lifts it (quota semantics, not sleep).
+        guard.add_bonus(st, 15, s, at(28, 21, 31).date())
+        self.assertFalse(st["locked"])
 
 
 class TestResetBonusAndUi017(unittest.TestCase):
