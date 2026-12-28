@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.7.2
+
+- **Khóa hết giờ chỉ bật trên app được tính giờ**: trước đây hết hạn
+  mức ngày/phiên là khóa engage bất kể app đang mở, chỉ watchdog kéo
+  về mới tôn trọng app tự do — đang xem app không tick (chế độ chỉ app
+  đã tick) hoặc app loại trừ vẫn bị trang khóa nhảy vào một lần. Nay
+  khóa quota/phiên chỉ engage khi app được tính giờ ở tiền cảnh; app
+  tự do xem bình thường khi đã hết hạn mức, mở lại app tính giờ mới
+  khóa + kéo về như cũ. **Giờ ngủ vẫn khóa bất kể app** khi TV bật,
+  khóa thủ công nguyên. Khóa đã engage không tự gỡ khi chuyển app tự
+  do hay ngồi trang khóa — chỉ gỡ khi điều kiện hết thật (thưởng/đặt
+  lại/qua ngày, nghỉ đủ ngưỡng phiên, hết giờ ngủ mà hạn mức còn);
+  hết giờ ngủ mà hạn mức cũng hết thì khóa giữ nguyên, lý do chuyển
+  sang hết giờ để thưởng/mở khóa đúng nghĩa. Chế độ tính tất cả app
+  giữ hành vi cũ (mọi app trừ loại trừ/trang khóa đều tính giờ).
+- Kiểm chứng: mô phỏng đúng cấu hình thực tế (chỉ tick YouTube
+  AdFree, ngày thường 90/phiên 30/nghỉ 3: hết giờ ngày mở TiviBro/Home
+  không khóa, mở YouTube khóa quota; hết phiên tương tự; giờ ngủ mở
+  TiviBro vẫn khóa; đã khóa chuyển TiviBro không tự gỡ, quay YouTube
+  bị kéo về) + 151/151 unit test. Chưa chạy trên TV thật.
+
 ## 0.7.1
 
 - **Panel trong HA theo theme Home Assistant**: nền không còn tô cứng.

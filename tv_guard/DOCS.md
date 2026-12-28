@@ -4,7 +4,8 @@
 
 Add-on poll entity TV mỗi 5 giây qua HA API, đọc `app_id`/`source` của app
 đang mở. Phút xem tích lũy khi TV bật và app/nguồn không nằm trong danh sách
-loại trừ. Hết hạn mức hoặc vào giờ ngủ: add-on ra lệnh TV mở trình duyệt tới
+loại trừ. Hết hạn mức ngày/phiên **khi app được tính giờ đang mở**, hoặc
+vào giờ ngủ (bất kể app): add-on ra lệnh TV mở trình duyệt tới
 trang khóa `http://<ha_lan_host>:<host_port>/lock` (host port mặc định 8765), tắt tiếng, và kéo TV về trang
 khóa nếu trẻ chuyển sang app khác. Trạng thái lưu trong `/data/state.json`
 (ghi nguyên tử), reset phút xem lúc 00:00 giờ Asia/Saigon.
@@ -91,7 +92,11 @@ mới** (`session_gap_minutes`, mặc định 5), **các mức thưởng**
 danh sách app loại trừ (theo `app_id`, vd `com.webos.app.browser`),
 **app nào được tính giờ** (tất cả app, hoặc chỉ app đã tick trong danh
 sách app từng thấy trên TV + `app_id` thêm thủ công; app không tick xem
-tự do, khóa thủ công vẫn khóa mọi app), nguồn loại trừ (vd `HDMI 2`) và
+tự do kể cả khi đã hết hạn mức — từ 0.7.2 khóa hết giờ ngày/phiên chỉ
+bật khi app được tính giờ ở tiền cảnh, app tự do/app loại trừ không bị
+trang khóa nhảy vào, mở lại app tính giờ mới khóa + kéo về; giờ ngủ vẫn
+khóa bất kể app, khóa thủ công vẫn khóa mọi app, khóa đã bật không tự
+gỡ khi chuyển app tự do hay ngồi trang khóa), nguồn loại trừ (vd `HDMI 2`) và
 **lời nhắn trên màn hình khóa** (vẽ vào
 ảnh nền trang khóa; để trống dùng mặc định theo lý do khóa: hết giờ /
 giờ ngủ / khóa thủ công). Xem `app_id` thật của từng app ở
